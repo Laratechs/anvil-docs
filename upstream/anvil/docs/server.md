@@ -54,9 +54,11 @@ terraform {
 ```
 
 ```
-go install github.com/Laratechs/anvil/cmd/anvil@latest
 anvil server -config=/etc/anvil/anvil.hcl
 ```
+
+[Install it on a host](#install-it-on-a-host) puts a release there and runs
+it with systemd.
 
 **[anvil.example.hcl](../anvil.example.hcl)** lists every attribute with its
 default. The file is the preferred way to configure the server: it is one
@@ -73,6 +75,82 @@ How the server reads configuration:
 - The file holds no secrets. Anvil's GitHub identity in it is the App's ID and
   the *path* to its key. The one secret-valued setting, `ANVIL_GITHUB_TOKEN`,
   is accepted only from the environment.
+
+## Install it on a host
+
+Every [release](releases.md#release-files) has a Linux binary for amd64 and
+arm64. Install each release as a file of its own and point `anvil` at the one
+that runs, so an upgrade adds a file and moves a link, and the previous
+release stays beside it. Download it wherever you're signed in to the GitHub
+CLI as someone who can read Laratechs/anvil: on the host, or on your own
+machine, then copy the two files over.
+
+```
+v=v0.3.0   # the release to install
+cd "$(mktemp -d)"
+gh release download "$v" -R Laratechs/anvil -p "anvil_${v}_linux_amd64.tar.gz" -p SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf "anvil_${v}_linux_amd64.tar.gz" anvil
+sudo install -m 0755 anvil "/usr/local/bin/anvil-$v"
+sudo ln -sfn "anvil-$v" /usr/local/bin/anvil
+```
+
+The host also needs **Terraform**, at a version the catalog's
+`terraform_version` allows ([Choose a catalog](#choose-a-catalog)), and
+**git**, on the server's `PATH`. The server refuses to start with a
+Terraform the catalog rules out.
+
+### Run it with systemd
+
+Run the server as an account of its own. It needs no home directory:
+Terraform and git get theirs under the data directory.
+
+```
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin anvil
+```
+
+The files the configuration names, such as the GitHub App's key and the TLS
+key, must be readable by that account and nobody else: owned by `anvil`,
+with mode `0600`. Then describe the service:
+
+```ini
+# /etc/systemd/system/anvil.service
+[Unit]
+Description=Anvil server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=anvil
+ExecStart=/usr/local/bin/anvil server -config=/etc/anvil/anvil.hcl
+# Makes /var/lib/anvil, the configuration's data_dir, owned by anvil.
+StateDirectory=anvil
+StateDirectoryMode=0700
+Restart=on-failure
+# On stop the server lets the Terraform applies it is running finish, and
+# some (a Cloud SQL instance) take many minutes. Signal only the server,
+# so Terraform isn't interrupted, and give it time.
+KillMode=mixed
+TimeoutStopSec=30min
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now anvil
+journalctl -u anvil -f
+```
+
+Environment variables the server reads, such as
+`GOOGLE_APPLICATION_CREDENTIALS` on a host outside Google Cloud, go in
+`Environment=` lines under `[Service]`. On a Google Cloud VM, the server
+uses the VM's service account.
+
+`anvil version`, run against the server, reports the release it runs. To
+move it to another release, see
+[Upgrading a server](releases.md#upgrading-a-server).
 
 ## Serve over https
 

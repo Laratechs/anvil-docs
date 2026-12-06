@@ -10,7 +10,8 @@ A release is a git tag `vMAJOR.MINOR.PATCH` on `main` with an entry in
 Until v1.0.0 a minor version may break, as semver allows for v0.x; patch
 versions don't.
 
-`anvil version` reports the tag for a binary built from it, whether by
+`anvil version` reports the tag for a binary built from it, whether
+downloaded from the tag's [release files](#release-files) or built by
 `go install github.com/Laratechs/anvil/cmd/anvil@v0.1.0`, `make build`, or
 `go build` in a clean checkout of the tag. Any other build is a **development
 build**, with a version that isn't a bare tag: `dev`, a `git describe` such as
@@ -29,8 +30,42 @@ git tag -a v0.2.0 -m "anvil v0.2.0"
 git push origin v0.2.0
 ```
 
+Pushing the tag runs the release workflow
+(`.github/workflows/release.yml`). It refuses a tag that
+isn't a bare `vMAJOR.MINOR.PATCH` on `main` with a changelog section, runs the
+tests, builds the [release files](#release-files), checks that they report
+the tag as their version, and attaches them to a GitHub release of the tag,
+with the version's changelog section as its notes. It needs no secret of its
+own, and running it again replaces the release's files. Then check the
+release installs as the docs say:
+
+```
+ANVIL_E2E=1 go test ./e2e/ -v -run TestInstallRelease
+```
+
+`make dist` builds the same files from a checkout, into `dist/`. To try a
+change to the release itself, run the workflow by hand on a branch: it builds
+the files as a workflow artifact and releases nothing.
+
 `TestUpgrade` upgrades from the latest `v*` tag behind `HEAD`, so every release
 becomes the next one's baseline.
+
+### Release files
+
+Every release has a file for each platform, holding the one binary that is
+both the CLI and the server, and a checksum for each:
+
+| File | For |
+| --- | --- |
+| `anvil_vX.Y.Z_linux_amd64.tar.gz`, `anvil_vX.Y.Z_linux_arm64.tar.gz` | The server's host, and Linux machines |
+| `anvil_vX.Y.Z_darwin_arm64.tar.gz`, `anvil_vX.Y.Z_darwin_amd64.tar.gz` | Macs: Apple silicon and Intel |
+| `SHA256SUMS` | The SHA-256 of each file above |
+
+Each tarball holds one file, `anvil`. The repository is private, so the
+releases are too: download them with the GitHub CLI as someone who can read
+it. [Using the CLI](cli.md#set-up) installs the CLI and
+[Running the server](server.md#install-it-on-a-host) installs the server.
+There is no container image before 1.0; one could wrap the same binary.
 
 ## Upgrading a server
 
@@ -39,10 +74,17 @@ becomes the next one's baseline.
    to; **Breaking changes** are what the CLI, API or server configuration did.
 2. **Check your catalog.** If its `requires_anvil` is set, it must allow the new
    release.
-3. **Start the new server.** It refuses to start rather than run with a
-   configuration or catalog it can't honor, and names what to change: a removed
-   environment variable and the setting that replaced it, an attribute the
-   catalog no longer declares, or a version constraint that rules it out.
+3. **Start the new server.** Install the release's file beside the running
+   one and move the `anvil` link to it, as in
+   [Install it on a host](server.md#install-it-on-a-host), then
+   `sudo systemctl restart anvil`. The running server lets its Terraform
+   applies finish first. The new one refuses to start rather than run with a
+   configuration or catalog it can't honor, and names what to change
+   (`journalctl -u anvil`): a removed environment variable and the setting
+   that replaced it, an attribute the catalog no longer declares, or a version
+   constraint that rules it out. Moving the link back and restarting returns
+   to the previous release, unless the new one changed Anvil's stored records;
+   the changelog says when a release does.
 4. **Existing services converge at their next apply.** They don't change on
    their own. Run `anvil service list` to see which services are outdated, then
    `anvil service migrate -all` to converge them: it shows each one's plan and
@@ -52,6 +94,9 @@ becomes the next one's baseline.
 
 `TestUpgrade` in the [validation harness](../e2e/README.md) checks that this
 converges with nothing to add, change or destroy.
+
+Engineers then move their CLI to the same release, the way they installed it
+([Using the CLI](cli.md#set-up)).
 
 ## Older releases
 

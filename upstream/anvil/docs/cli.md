@@ -7,18 +7,49 @@ command for its options and examples.
 
 ## Set up
 
-Install the binary, point it at your server, and sign in:
+Install the binary from the latest release, point it at your server, and sign
+in. The download uses the GitHub CLI, signed in (`gh auth login`) as someone
+who can read Laratechs/anvil:
 
 ```
-go install github.com/Laratechs/anvil/cmd/anvil@latest
+cd "$(mktemp -d)"
+gh release download -R Laratechs/anvil -p 'anvil_*_darwin_arm64.tar.gz' -p SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS
+tar -xzf anvil_*_darwin_arm64.tar.gz anvil
+mkdir -p ~/.local/bin && mv anvil ~/.local/bin/
+
 export ANVIL_URL=https://anvil.example.com   # default http://localhost:8080
 anvil login
+anvil version
 ```
 
+Pick the file for your machine: `darwin_arm64` (Apple silicon),
+`darwin_amd64` (an Intel Mac), `linux_amd64` or `linux_arm64`. On Linux, check
+it with `sha256sum --ignore-missing -c SHA256SUMS`. `~/.local/bin` must be on
+your `PATH`. A file downloaded with a browser instead is quarantined by macOS;
+`xattr -d com.apple.quarantine anvil` lets it run.
+
+`anvil version` prints the release you installed and the one your server
+runs. To upgrade, repeat the download; to install a particular release, name
+its tag after `download` (`gh release download v0.3.0 ...`). Until 1.0 a minor
+release may change what the CLI and server say to each other, so keep yours
+at the server's release.
+
 `anvil login` signs you in with the organization's identity provider
-([Signing in](#signing-in)). To have commands also wait for your service's CI
-on GitHub, sign in to the GitHub CLI too (`gh auth login`); that token stays
-on your machine.
+([Signing in](#signing-in)). The GitHub CLI also lets commands wait for your
+service's CI on GitHub; its token stays on your machine.
+
+### From source
+
+With Go, `go install github.com/Laratechs/anvil/cmd/anvil@latest` builds the
+latest release (or name a tag instead of `latest`). The repository is
+private, so tell Go to fetch it from GitHub rather than the public module
+proxy, and let git sign in to GitHub as you:
+
+```
+go env -w GOPRIVATE=github.com/Laratechs/*
+gh auth setup-git
+```
 
 From a checkout, `make install` builds the binary from your working tree into
 `~/.local/bin/anvil` (set `BINDIR` to put it elsewhere), stamped with

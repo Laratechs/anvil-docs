@@ -11,7 +11,30 @@ listed under **Breaking changes**.
 
 ## Unreleased
 
+## v0.3.0 (2026-12-06)
+
+### Breaking changes
+
+- **The Laratechs catalog's template setting is now a requester option.**
+  The docs, `catalog.Example` and CI move to anvil-catalog `v0.5.0`, whose
+  service offers `-option template=go|python|rust|typescript` on
+  `anvil service create`, fixed once a service has it. It needs this
+  release or later. Moving a server to it: remove `template` from
+  `settings "service" { }` first, or the server stops at start naming it.
+  Existing services, all from the Go template, record `go` at their next
+  apply and change nothing (#61).
+
 ### Added
+
+- **Releases have files to install.** Every `v*` tag now gets a GitHub
+  release with the CLI and server for Linux and macOS (amd64 and arm64) and a
+  `SHA256SUMS`, built by CI, so neither the server's host nor an engineer's
+  machine needs Go. Install the CLI with `gh release download`
+  ([Using the CLI](docs/cli.md#set-up)), and the server as a file per release
+  run by systemd ([Install it on a host](docs/server.md#install-it-on-a-host));
+  `make dist` builds the same files from a checkout
+  ([Releases and upgrades](docs/releases.md#release-files),
+  [#84](https://github.com/Laratechs/anvil/issues/84)).
 
 - **Guidance for catalog and template authors** ([docs/authoring.md](docs/authoring.md)):
   publish an artifact only when something consumes it and the platform can
@@ -97,19 +120,6 @@ listed under **Breaking changes**.
   deployed again, of either type, after an undeploy (#7). The template's CI
   must skip delivery once the deployment's variables are gone: see the
   catalog's release notes.
-
-### Breaking changes
-
-- **The Laratechs catalog's template setting is now a requester option.**
-  The docs, `catalog.Example` and CI move to anvil-catalog `v0.5.0`, whose
-  service offers `-option template=go|python|rust|typescript` on
-  `anvil service create`, fixed once a service has it. It needs this
-  release or later. Moving a server to it: remove `template` from
-  `settings "service" { }` first, or the server stops at start naming it.
-  Existing services, all from the Go template, record `go` at their next
-  apply and change nothing (#61).
-
-### Added
 
 - **`anvil service import NAME`** brings a repository that predates Anvil
   under it, as the service of the same name. It never adds application

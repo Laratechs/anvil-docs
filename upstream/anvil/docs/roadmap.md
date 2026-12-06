@@ -162,7 +162,7 @@ changing them, so it [follows 1.0](#after-10).
 | Snapshot and restore | Ready | [#75](https://github.com/Laratechs/anvil/issues/75) |
 | The server's own metrics: it has a health check and logs only | Decide | [#82](https://github.com/Laratechs/anvil/issues/82) |
 | A review of what the server holds and who can reach it: the GitHub App key, the cloud credentials, the data directory and the API | Ready | [#83](https://github.com/Laratechs/anvil/issues/83) |
-| How the pilot's server and CLI are installed: a release is a tag, installed with `go install` from a private repository | Decide | [#84](https://github.com/Laratechs/anvil/issues/84) |
+| How the pilot's server and CLI are installed: CI attaches the binaries to a private GitHub release for every tag, and the server runs under systemd; no image before 1.0. The first release made this way, and the pilot's installs from it, remain | Verify | [#84](https://github.com/Laratechs/anvil/issues/84) |
 
 ### Gate 4: what the docs describe has run for real
 
@@ -245,7 +245,7 @@ Decided and deliberately later. None of it changes an interface 1.0 freezes.
   [#76](https://github.com/Laratechs/anvil/issues/76)). Until then a lost
   node is restored from a snapshot.
 - **Running anywhere.** Terraform state in S3-compatible storage as well as
-  GCS ([#63](https://github.com/Laratechs/anvil/issues/63)), and published
+  GCS ([#63](https://github.com/Laratechs/anvil/issues/63)), and public
   binaries and a container image for other organizations.
 - **Sender-constrained tokens (DPoP).** Worth building once the key can live
   somewhere the token doesn't (the keychain or a hardware key) or machine

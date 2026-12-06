@@ -103,6 +103,7 @@ ANVIL_E2E=1 go test ./e2e/ -v -timeout 30m
                       # names another
 make docs-check       # build the documentation site from this checkout (../anvil-docs)
 make docs-publish     # mirror main's docs into ../anvil-docs and commit (CI does this on main)
+make dist             # build a release's files into dist/ (CI does this for every v* tag)
 ```
 
 [How Anvil is tested](docs/testing.md) explains what each layer is for.
