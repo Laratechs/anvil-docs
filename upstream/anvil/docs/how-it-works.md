@@ -58,9 +58,14 @@ Each service has:
 
 Its `phase` (`provisioning`, `ready`, `archiving`, `archived`, `deleting` or
 `failed`) is derived from those. Every change is an **operation** (`queued`,
-`running`, `succeeded` or `failed`), kept as the service's change log. Each
+`running`, `succeeded` or `failed`), kept as the service's change log for
+90 days after they finish (`operations.retention` in
+[the server's configuration](server.md#configuration-reference); a service's most recent
+operation is kept however old). Each
 records its kind (create, archive, deploy and so on), who asked, and how it
-went, and `anvil operation list` reads it back.
+went, and `anvil operation list` reads it back. The records live in the
+server's embedded store, in its data directory; the directories where Anvil
+renders Terraform hold only Terraform's own working files.
 
 ## Idempotency
 

@@ -148,11 +148,12 @@ of them rather than a wrapper around them.
 
 ### Running Anvil
 
-- **Single instance.** State lives in the data directory, and leases are held
-  in memory, so run one `anvil server` with a persistent data directory.
-  Terraform's state lock still guards against two servers applying at once. A
-  shared store, with separate API and worker roles, is planned to remove this
-  limit.
+- **Single instance.** Records live in an embedded Raft store in the data
+  directory, and leases are held in memory, so run one `anvil server` with the
+  data directory on a persistent volume. Terraform's state lock still guards
+  against two servers applying at once. Clustering, with separate API and
+  worker roles, would remove this limit; it is tracked in
+  [#62](https://github.com/Laratechs/anvil/issues/62).
 - **Only transient failures are retried.** Anvil retries an apply that failed
   for a reason it can tell is temporary: a rate limit (HTTP 429), a GitHub or
   GCP server error (5xx), a network timeout or reset, or a DNS failure. It

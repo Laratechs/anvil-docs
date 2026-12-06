@@ -11,6 +11,14 @@ listed under **Breaking changes**.
 
 ## Unreleased
 
+### Breaking changes
+
+- **Records live in an embedded Raft store.** The server no longer reads
+  the records an earlier version kept as files in its data directory, and
+  nothing migrates them ([Older
+  releases](docs/releases.md#records-moved-into-an-embedded-store),
+  [#69](https://github.com/Laratechs/anvil/issues/69)).
+
 ### Added
 
 - **Server metrics.** With `metrics { listen = "127.0.0.1:9464" }` (or

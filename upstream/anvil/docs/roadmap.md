@@ -141,7 +141,7 @@ all three pass, which is the gate's test.
 | Mark services last applied with an older catalog revision | Done | [#50](https://github.com/Laratechs/anvil/issues/50) |
 | Preview what an apply would do: `anvil service plan` | Done | [#47](https://github.com/Laratechs/anvil/issues/47) |
 | Settings reach running services at their next apply, and `anvil service migrate -all` converges many services at once | Done | [#46](https://github.com/Laratechs/anvil/issues/46) |
-| List a service's operations: `anvil operation list` (on the file store until #68) | Done | [#8](https://github.com/Laratechs/anvil/issues/8) |
+| List a service's operations: `anvil operation list` | Done | [#8](https://github.com/Laratechs/anvil/issues/8) |
 | A transient failure is retried three times; `anvil operation cancel` stops it | Done | [#81](https://github.com/Laratechs/anvil/issues/81) |
 
 ### Gate 3: the server is safe to depend on
@@ -159,11 +159,11 @@ changing them, so it [follows 1.0](#after-10).
 
 | Gap | State | Issue |
 | --- | --- | --- |
-| Foundations: store contract tests, a per-incarnation service ID, progress kept out of the stored record, the state machine | Ready | [#64](https://github.com/Laratechs/anvil/issues/64), [#65](https://github.com/Laratechs/anvil/issues/65), [#66](https://github.com/Laratechs/anvil/issues/66), [#67](https://github.com/Laratechs/anvil/issues/67) |
-| A single-node Raft store replaces the file store | Ready | [#68](https://github.com/Laratechs/anvil/issues/68), [#69](https://github.com/Laratechs/anvil/issues/69) |
-| A request's records are written in one commit | Ready | [#70](https://github.com/Laratechs/anvil/issues/70) |
-| Finished operations age out | Ready | [#71](https://github.com/Laratechs/anvil/issues/71) |
-| Snapshot and restore | Ready | [#75](https://github.com/Laratechs/anvil/issues/75) |
+| Foundations: store contract tests, a per-incarnation service ID, progress kept out of the stored record, the state machine | Done | [#64](https://github.com/Laratechs/anvil/issues/64), [#65](https://github.com/Laratechs/anvil/issues/65), [#66](https://github.com/Laratechs/anvil/issues/66), [#67](https://github.com/Laratechs/anvil/issues/67) |
+| A single-node Raft store replaces the file store | Done | [#68](https://github.com/Laratechs/anvil/issues/68), [#69](https://github.com/Laratechs/anvil/issues/69) |
+| A request's records are written in one commit | Done | [#70](https://github.com/Laratechs/anvil/issues/70) |
+| Finished operations age out | Done | [#71](https://github.com/Laratechs/anvil/issues/71) |
+| Snapshot and restore | Done | [#75](https://github.com/Laratechs/anvil/issues/75) |
 | The server's own metrics: Prometheus metrics on a listener of their own, for operations, applies, the worker pool, API requests and calls to GitHub and the identity provider. The store's health joins them with the Raft store | Done | [#82](https://github.com/Laratechs/anvil/issues/82) |
 | A review of what the server holds and who can reach it is done: the [security model](security.md). Its findings, most of which change an interface and so land before the freeze: who may import a repository, secrets scoped by name prefix, the CI identity trusting every branch, the role that destroys data, a moved catalog tag, the server's cloud roles, secrets in add-on instance outputs, and the App's installation | Decide | [#83](https://github.com/Laratechs/anvil/issues/83): [#103](https://github.com/Laratechs/anvil/issues/103), [#104](https://github.com/Laratechs/anvil/issues/104), [#105](https://github.com/Laratechs/anvil/issues/105), [#106](https://github.com/Laratechs/anvil/issues/106), [#107](https://github.com/Laratechs/anvil/issues/107), [#108](https://github.com/Laratechs/anvil/issues/108), [#109](https://github.com/Laratechs/anvil/issues/109), [#110](https://github.com/Laratechs/anvil/issues/110) |
 | How the pilot's server and CLI are installed: CI attaches the binaries to a private GitHub release for every tag, and the server runs under systemd; no image before 1.0. v0.3.0 is the first release made this way | Done | [#84](https://github.com/Laratechs/anvil/issues/84) |

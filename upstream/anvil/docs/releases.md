@@ -103,6 +103,16 @@ Engineers then move their CLI to the same release, the way they installed it
 What changed in configuration and data across releases, for a server that
 upgrades from one of them.
 
+### Records moved into an embedded store
+
+The server keeps its records (services, add-on instances, bindings,
+operations, tombstones and idempotency keys) in an embedded Raft store in the
+data directory, not in `service.json`, `instance.json` and other files beside
+each service's Terraform. This is a breaking change: a data directory from an
+earlier version is not read, and there is no migration. A server started on one
+begins with no services, and the old records stay where they are. Anvil has no
+users to migrate. The data directory must be a persistent volume.
+
 ### Sign-in replaced GitHub tokens
 
 Anvil no longer accepts GitHub tokens from callers. Before upgrading a server:

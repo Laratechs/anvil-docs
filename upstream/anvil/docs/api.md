@@ -50,10 +50,14 @@ takes is one of these requests.
 | `POST /v1/services/{name}/migrate?confirm={name}` | | `200` if unchanged, `202` operation queued, `409` if the binding's latest revision isn't valid |
 | `POST /v1/services/{name}/plan[?binding=latest]` | | `202` `{"operation","service"}` for a `plan` operation (see [Plans](#plans)), `400` for another `binding` or for `wait`, `409` for an archived or never-applied service, or a latest binding revision that isn't valid |
 
-A service body has `spec`, `status` (with the derived `phase`) and
-`generation`. Status lives only under `status`: the repository and image in
-`status.repository_url` and `status.image`, and each deployment, with its
-catalog definition's `title`, in `status.clouds`. Services have no team: a body
+A service body has `id`, `spec`, `status` (with the derived `phase`) and
+`generation`. The `id` (`svc_` and a time-sortable string) is given when the
+service is created and stays the same through every change, including archive
+and restore; a service created again under the same name after a force delete
+gets a new one. Services created before IDs have an empty `id`. Status lives
+only under `status`: the repository and image in `status.repository_url` and
+`status.image`, and each deployment, with its catalog definition's `title`, in
+`status.clouds`. Services have no team: a body
 with `team`, or `?team=` on the list, is a `400` saying to omit it.
 
 ### Importing a repository
@@ -141,7 +145,12 @@ gets a tenant.
 
 ## Operations
 
-`GET /v1/operations/{id}[?wait=60s&revision=N]` returns the operation.
+`GET /v1/operations/{id}[?wait=60s&revision=N]` returns the operation. A
+finished operation is removed after the server's retention period (90 days by
+default, `operations.retention`; see [Server](server.md)), except a stored
+service's last operation, and then this is a plain `404`. A deleted
+service's tombstone can name an operation that is gone; treat a `404` for an
+operation you did not just create as "aged out".
 
 With `wait`, it long-polls (up to 5 minutes) until the operation's `revision`
 differs from `N` (default: the current one), for example when it starts
@@ -324,15 +333,38 @@ Roles are organization-wide, and each includes the ones above it:
 | --- | --- | --- |
 | viewer | anyone signed in | read services, operations, bindings, add-ons and the catalog |
 | developer | members of the developer group (`anvil-developers`) | also create, deploy, archive and restore services, add or remove their add-ons, and preview what an apply would change (plan), which runs Terraform with the server's credentials |
-| admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, and permanently delete services |
+| admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, save and restore cluster snapshots, and permanently delete services |
 
 In routes: every `GET` takes a viewer. `POST /v1/services`,
 `POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`, the
 add-on routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
 with `force=true`, `POST /v1/services/{name}/migrate`,
-`POST /v1/operations/{id}/cancel` and the binding writes take an admin. The role is checked before the request is looked at, so a
+`POST /v1/operations/{id}/cancel`, both `/v1/cluster/snapshot` routes (the `GET` too: it returns secrets) and the binding writes take an admin. The role is checked before the request is looked at, so a
 caller without it gets `403` whatever they sent. The group names are the
 server's `auth.developer_group` and `auth.admin_group`.
+
+## Cluster snapshots
+
+Both take the admin role. A snapshot file holds everything Anvil stores,
+including binding values and add-on outputs: treat it as a secret.
+
+`GET /v1/cluster/snapshot` takes a fresh snapshot and streams it as the
+response body (`application/octet-stream`). The file starts with an 8-byte
+header (the magic string `ANVSNAP` and a format version byte, currently 1)
+followed by the state machine's snapshot stream.
+
+`PUT /v1/cluster/snapshot[?force=true]` replaces every record with the
+snapshot in the request body, up to 1 GiB, and returns `{"restored": true}`.
+Records keep the versions the snapshot holds. After a restore the server
+hands work the snapshot records as unfinished to its workers again.
+
+- A body with the wrong header, a format version newer than the server reads,
+  or contents that aren't a snapshot is `400`, nothing changes, and the message
+  never repeats the body.
+- While any operation is unfinished (queued, running or retrying) the restore
+  is `409`, unless the request carries `force=true`.
+- A restore doesn't touch Terraform state, so records may be behind what
+  exists; repeating a service's last request brings its record back in line.
 
 ## Health
 

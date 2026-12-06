@@ -324,9 +324,10 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | `metrics.listen` | `ANVIL_METRICS_LISTEN` | | | Address to serve Prometheus metrics on, at `/metrics`, over plain http and without sign-in ([Metrics](#metrics)). Unset serves none |
 | `tls.cert_file` | `ANVIL_TLS_CERT_FILE` | | | Path to the server's TLS certificate (PEM, followed by any intermediates). With `tls.key_file`, the server serves https instead of http ([Serve over https](#serve-over-https)) |
 | `tls.key_file` | `ANVIL_TLS_KEY_FILE` | | | Path to the certificate's private key (PEM). Needs `tls.cert_file` |
-| `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | Service records, operations, tombstones, rendered Terraform and fetched catalog revisions. **Must be persistent.** The only path the server writes (with the system temp directory): Terraform and git run with `HOME`, the XDG directories, `TF_CLI_CONFIG_FILE` and `GIT_CONFIG_GLOBAL` under its `home/`, so the server's account needs no home directory, and an operator's `~/.terraformrc` or `~/.gitconfig` doesn't apply. Put CLI configuration Terraform should read, such as a provider mirror, in `home/.terraformrc`. Records from v0.1.0 are migrated as they are read. |
+| `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | The embedded record store (`state.db` and `raft/`: services, add-on instances, bindings, operations, tombstones and idempotency keys), rendered Terraform and fetched catalog revisions. **Must be persistent.** The only path the server writes (with the system temp directory): Terraform and git run with `HOME`, the XDG directories, `TF_CLI_CONFIG_FILE` and `GIT_CONFIG_GLOBAL` under its `home/`, so the server's account needs no home directory, and an operator's `~/.terraformrc` or `~/.gitconfig` doesn't apply. Put CLI configuration Terraform should read, such as a provider mirror, in `home/.terraformrc`. A data directory from before the record store (v0.3.0 and earlier) is not read, and nothing migrates it ([Older releases](releases.md#records-moved-into-an-embedded-store)). |
 | `workers` | `ANVIL_WORKERS` | | `4` | How many Terraform applies run at once |
 | `retry_backoff` | `ANVIL_RETRY_BACKOFF` | | `1m,4m,16m` | The waits before each retry of an apply that failed for a [transient reason](how-it-works.md#retrying-transient-failures), as comma-separated durations such as `1s,2s,3s`: their number is the number of retries. `0` or `none` turns retries off |
+| `operations.retention` | `ANVIL_OPERATION_RETENTION` | | `2160h` | How long a finished operation is kept, as a duration such as `720h` (90 days is `2160h`). Older finished operations are removed by a sweep at startup and then hourly, except the one a stored service shows as its last operation; unfinished operations are never removed. `0` keeps operations forever. Negative values and values that are not durations stop the server at startup. Expired idempotency keys are removed in the same sweep. A removed operation is a `404` from `GET /v1/operations/{id}` |
 | `github.organization` | `ANVIL_GITHUB_ORG` | | `Laratechs` | Organization |
 | `github.app.id` | `ANVIL_GITHUB_APP_ID` | | | ID or client ID of the [GitHub App](github-app.md) that is Anvil's GitHub identity. Preferred for any deployed server |
 | `github.app.private_key_file` | `ANVIL_GITHUB_APP_PRIVATE_KEY_FILE` | | | Path to the App's private key (`.pem`) |
@@ -377,6 +378,44 @@ Known limitations:
   again, or store the earlier values as a new revision and migrate to that.
 - **Migrating takes the admin role,** as managing bindings does
   ([roles](api.md#roles)).
+
+## Backup and restore
+
+`anvil cluster snapshot save FILE` writes everything the server stores
+(services, bindings, add-ons, operations) to a file, as it is at that moment,
+and `anvil cluster snapshot restore FILE` replaces the server's records with
+the file's. Both take the admin role ([roles](api.md#roles)). The API behind
+them is [Cluster snapshots](api.md#cluster-snapshots).
+
+```
+anvil cluster snapshot save anvil-2026-12-06.snapshot
+anvil cluster snapshot restore anvil-2026-12-06.snapshot
+```
+
+- **Treat the file as a secret.** It holds every record, including binding
+  values and add-on outputs, which a catalog can fill with secrets. `save`
+  writes it with mode 0600 and refuses to overwrite a file; keep copies where
+  only administrators can read them. Anvil never prints or logs a file's
+  contents, not even when it refuses one.
+- **A restore replaces everything.** Records made since the snapshot are lost,
+  and the ones it holds come back with the versions they had. The command asks
+  you to type the server's address, or takes `-yes`.
+- **Unfinished work.** A restore is refused while any operation is queued,
+  running or retrying, because the records would drop it. Wait, or pass
+  `-force`. After a restore the server resumes the work the snapshot records
+  as unfinished.
+- **A bad file changes nothing.** A file with the wrong header, a format
+  version newer than the server reads, or contents that aren't a snapshot is
+  refused.
+- **Terraform state isn't part of it.** A restore doesn't touch state, so
+  Anvil's records may be behind what exists. Repeating a service's last request
+  brings its record back in line. Back up the state bucket on its own.
+- **Restoring to a server of your own.** Stop the server, start one with an
+  empty `data_dir`, and restore onto it; it needs no other preparation. This
+  describes a single server, which is all Anvil runs today.
+
+Scheduled snapshots and uploading to a bucket aren't built: run `save` from
+your own scheduler and copy the file where you keep backups.
 
 ## Credentials
 

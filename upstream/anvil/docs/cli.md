@@ -350,6 +350,22 @@ repeating the request tries again:
 anvil operation cancel op_0193a8f2c1d04e7f9a1b2c3d4e5f6a7b
 ```
 
+To back up everything the server stores, save a snapshot; to go back to one,
+restore it. A snapshot file holds binding values and add-on outputs, so it is a
+secret: `save` writes it with mode 0600 and won't overwrite a file.
+
+```
+anvil cluster snapshot save anvil-2026-12-06.snapshot
+anvil cluster snapshot restore anvil-2026-12-06.snapshot          # asks you to type the server's address
+anvil cluster snapshot restore -yes -force anvil-2026-12-06.snapshot
+```
+
+`restore` replaces every record, so records made since the save are lost. It
+refuses while an operation is unfinished unless you pass `-force`, and a file
+that isn't a snapshot, or comes from a newer Anvil, is refused without changing
+anything. A restore doesn't touch Terraform state; see
+[Backup and restore](server.md#backup-and-restore).
+
 To see what a catalog would build without a server, render it:
 
 ```

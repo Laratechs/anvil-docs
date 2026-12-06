@@ -78,7 +78,7 @@ what is published and where; the words live here, beside the code.
 | `internal/api` | The HTTP API |
 | `internal/resource` | Resources (service, deployment), merge rules, lifecycle transitions and phase |
 | `internal/operation` | Operation records |
-| `internal/store` | State behind compare-and-swap writes; `File` keeps it in the data directory |
+| `internal/store` | State behind compare-and-swap writes; `Raft` keeps it in the data directory |
 | `internal/provision` | The request pipeline (validate → admit → merge → queue) and `Reconcile`, which renders and applies |
 | `internal/dispatch` | Service queue and worker pool, with a lease per service |
 | `internal/service` | Request type and naming rules |
