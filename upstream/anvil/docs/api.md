@@ -327,7 +327,7 @@ Roles are organization-wide, and each includes the ones above it:
 | admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, and permanently delete services |
 
 In routes: every `GET` takes a viewer. `POST /v1/services`,
-`POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`, the
+`POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`, the
 add-on routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
 with `force=true`, `POST /v1/services/{name}/migrate`,
 `POST /v1/operations/{id}/cancel` and the binding writes take an admin. The role is checked before the request is looked at, so a

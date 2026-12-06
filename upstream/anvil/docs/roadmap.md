@@ -1,7 +1,7 @@
 # Roadmap to 1.0
 
 What stands between Anvil today and a 1.0 release. This page is a snapshot
-taken on 2026-12-06, at v0.2.0 and the changes merged since. The
+taken on 2026-12-06, at v0.3.0 and the changes merged since. The
 [issue tracker](https://github.com/Laratechs/anvil/issues) is the source of
 truth for each item, and the [changelog](../CHANGELOG.md) records what ships.
 
@@ -87,9 +87,13 @@ own docs keep working.
 
 Each item's state is one of:
 
-- **Ready**: decided, and can be built.
-- **Decide**: needs a decision before it can be built.
-- **Verify**: built, and not yet run against the real thing.
+- **Decide**: needs a person, for a decision or for work only a person can do.
+- **Ready**: decided, and specified well enough to build.
+- **Verify**: built, and the validation harness can't check it, so a person
+  runs it against the real thing.
+- **Done**: built, merged and tested.
+
+A row with several issues takes the state of the one furthest from done.
 
 ### Gate 1: no ticket for everyday work
 
@@ -103,7 +107,7 @@ gate 1: a workflow that isn't on it doesn't hold up 1.0.
 | Reading a service's own logs and metrics: developers sign in to the platform's project with Okta | Verify | [#45](https://github.com/Laratechs/anvil/issues/45) |
 | Links to a service's console, logs and CI, as a runtime-neutral map each deployment reports, which open once #45 is set up | Decide | [#9](https://github.com/Laratechs/anvil/issues/9), [#101](https://github.com/Laratechs/anvil/issues/101) |
 | Lint configuration is seeded once and the team's after creation, as CI already is | Ready | [#79](https://github.com/Laratechs/anvil/issues/79) |
-| Removing a deployment without deleting the service, which also lets its type change | Verify | [#7](https://github.com/Laratechs/anvil/issues/7) |
+| Removing a deployment without deleting the service, which also lets its type change | Done | [#7](https://github.com/Laratechs/anvil/issues/7) |
 | Bringing an existing repository under Anvil: built; import still replaces the repository's own CI and lint files, and will keep them | Ready | [#10](https://github.com/Laratechs/anvil/issues/10) |
 | Which runtime comes after Cloud Run, for work such as a scheduled job or a queue worker | Decide | [#80](https://github.com/Laratechs/anvil/issues/80) |
 
@@ -129,16 +133,16 @@ All three kinds of change now work this way: `anvil service list` marks a
 service whose catalog, settings or binding is outdated, `anvil service plan`
 previews what its next apply does, and `anvil service migrate -all`
 converges them. The validation harness has a scenario for each kind
-(`TestCatalogConverge`, `TestSettingsConverge`, `TestBindingConverge`)
-against the e2e catalog; none has run against a real cloud yet.
+(`TestCatalogConverge`, `TestSettingsConverge`, `TestBindingConverge`), and
+all three pass, which is the gate's test.
 
 | Gap | State | Issue |
 | --- | --- | --- |
-| Mark services last applied with an older catalog revision | Verify | [#50](https://github.com/Laratechs/anvil/issues/50) |
-| Preview what an apply would do: `anvil service plan` | Verify | [#47](https://github.com/Laratechs/anvil/issues/47) |
-| Settings reach running services at their next apply, and `anvil service migrate -all` converges many services at once | Verify | [#46](https://github.com/Laratechs/anvil/issues/46) |
-| List a service's operations: `anvil operation list` (on the file store until #68) | Verify | [#8](https://github.com/Laratechs/anvil/issues/8) |
-| A transient failure is retried three times; `anvil operation cancel` stops it | Verify | [#81](https://github.com/Laratechs/anvil/issues/81) |
+| Mark services last applied with an older catalog revision | Done | [#50](https://github.com/Laratechs/anvil/issues/50) |
+| Preview what an apply would do: `anvil service plan` | Done | [#47](https://github.com/Laratechs/anvil/issues/47) |
+| Settings reach running services at their next apply, and `anvil service migrate -all` converges many services at once | Done | [#46](https://github.com/Laratechs/anvil/issues/46) |
+| List a service's operations: `anvil operation list` (on the file store until #68) | Done | [#8](https://github.com/Laratechs/anvil/issues/8) |
+| A transient failure is retried three times; `anvil operation cancel` stops it | Done | [#81](https://github.com/Laratechs/anvil/issues/81) |
 
 ### Gate 3: the server is safe to depend on
 
@@ -160,14 +164,14 @@ changing them, so it [follows 1.0](#after-10).
 | A request's records are written in one commit | Ready | [#70](https://github.com/Laratechs/anvil/issues/70) |
 | Finished operations age out | Ready | [#71](https://github.com/Laratechs/anvil/issues/71) |
 | Snapshot and restore | Ready | [#75](https://github.com/Laratechs/anvil/issues/75) |
-| The server's own metrics: it has a health check and logs only | Decide | [#82](https://github.com/Laratechs/anvil/issues/82) |
-| A review of what the server holds and who can reach it: the GitHub App key, the cloud credentials, the data directory and the API | Ready | [#83](https://github.com/Laratechs/anvil/issues/83) |
-| How the pilot's server and CLI are installed: CI attaches the binaries to a private GitHub release for every tag, and the server runs under systemd; no image before 1.0. The first release made this way, and the pilot's installs from it, remain | Verify | [#84](https://github.com/Laratechs/anvil/issues/84) |
+| The server's own metrics: Prometheus metrics on a listener of their own, for operations, applies, the worker pool, API requests and calls to GitHub and the identity provider. The store's health joins them with the Raft store | Done | [#82](https://github.com/Laratechs/anvil/issues/82) |
+| A review of what the server holds and who can reach it is done: the [security model](security.md). Its findings, most of which change an interface and so land before the freeze: who may import a repository, secrets scoped by name prefix, the CI identity trusting every branch, the role that destroys data, a moved catalog tag, the server's cloud roles, secrets in add-on instance outputs, and the App's installation | Decide | [#83](https://github.com/Laratechs/anvil/issues/83): [#103](https://github.com/Laratechs/anvil/issues/103), [#104](https://github.com/Laratechs/anvil/issues/104), [#105](https://github.com/Laratechs/anvil/issues/105), [#106](https://github.com/Laratechs/anvil/issues/106), [#107](https://github.com/Laratechs/anvil/issues/107), [#108](https://github.com/Laratechs/anvil/issues/108), [#109](https://github.com/Laratechs/anvil/issues/109), [#110](https://github.com/Laratechs/anvil/issues/110) |
+| How the pilot's server and CLI are installed: CI attaches the binaries to a private GitHub release for every tag, and the server runs under systemd; no image before 1.0. v0.3.0 is the first release made this way | Done | [#84](https://github.com/Laratechs/anvil/issues/84) |
 
 ### Gate 4: what the docs describe has run for real
 
-Two features are built and tested against fakes or mock providers only. A
-second engineer has set up the CLI and created a service from the docs
+Sign-in has run against the real Okta. The PostgreSQL add-on is built and
+tested against mock providers only. A second engineer has set up the CLI and created a service from the docs
 alone ([#85](https://github.com/Laratechs/anvil/issues/85)), but nobody
 else has used Anvil for real work yet. Self-managed GCP projects are no
 longer verified here: they are being redesigned as a service's own cloud, in
@@ -175,15 +179,15 @@ longer verified here: they are being redesigned as a service's own cloud, in
 
 | Gap | State | Issue |
 | --- | --- | --- |
-| Sign-in and roles against a real Okta authorization server | Verify | [#52](https://github.com/Laratechs/anvil/issues/52) |
+| Sign-in and roles against a real Okta authorization server | Done | [#52](https://github.com/Laratechs/anvil/issues/52) |
 | The PostgreSQL add-on on real Cloud SQL, including detaching while connections are open | Verify | [#42](https://github.com/Laratechs/anvil/issues/42) |
-| The pilot | Ready | [#86](https://github.com/Laratechs/anvil/issues/86) |
+| The pilot | Decide | [#86](https://github.com/Laratechs/anvil/issues/86) |
 
 **The pilot** is two developers, the maintainer and one other, running real
 services. They use Anvil together on shared services and each alone on their
 own, and stay on it across at least one upgrade. Whenever one of them has to
 ask an admin, leave Anvil or work around it, that becomes an issue. Those
-issues settle the Decide items in gates 1 and 2.
+issues settle the Decide items in gate 1.
 
 ### Gate 5: the interfaces are worth keeping
 
@@ -202,7 +206,7 @@ The first four rows are the deployment model
 | Catalog contract 2 is still read, and the contract that 1.0 freezes isn't chosen | Decide | [#89](https://github.com/Laratechs/anvil/issues/89) |
 | Upgrade code for releases nobody runs: settings that moved to bindings, deployments from before bindings, services created with a team ([Older releases](releases.md#older-releases)) | Ready | [#90](https://github.com/Laratechs/anvil/issues/90) |
 | A compatibility policy for after 1.0: what may change in the API, CLI, configuration and stored records, how deprecations are announced, and which upgrade paths are tested | Decide | [#91](https://github.com/Laratechs/anvil/issues/91) |
-| Sender-constrained tokens (DPoP): deferred, because a key beside the token adds little over a five-minute access token and `Bearer` can later accept `DPoP` beside it | Decided | [#57](https://github.com/Laratechs/anvil/issues/57) |
+| Sender-constrained tokens (DPoP): deferred, because a key beside the token adds little over a five-minute access token and `Bearer` can later accept `DPoP` beside it | Done | [#57](https://github.com/Laratechs/anvil/issues/57) |
 | Machine callers: only people can sign in, so CI can't call Anvil | Decide | [#92](https://github.com/Laratechs/anvil/issues/92) |
 
 ## A suggested order
@@ -211,8 +215,8 @@ The gates don't have to close in order, and the store work depends on
 nothing else here. The pilot starts early, because it is what settles the
 open decisions.
 
-1. **Prove what's built.** Run sign-in and the PostgreSQL add-on for real,
-   and correct the guides. This is checking, not building, and everything
+1. **Prove what's built.** Run the PostgreSQL add-on for real, as sign-in
+   already has, and correct the guides. This is checking, not building, and everything
    after it stands on these features.
 2. **Unblock the pilot.** Secrets (#6, verified), import (#10) for the services that
    already exist, and team-owned CI (#77, verified).
@@ -220,10 +224,10 @@ open decisions.
    spec (#43) and lint configuration (#79). Record what it turns up against
    logs (#45), links (#9) and the runtime after Cloud Run (#80).
 4. **Remove the remaining tickets,** in the order the pilot asks for them.
-   Undeploy (#7) follows.
+   Undeploy (#7) is done.
 5. **Show what a change will do.** The catalog marker (#50), plan (#47),
    settings and convergence (#46), the operation list (#8) and retries (#81)
-   are built; each still runs once against a real cloud.
+   are done.
 6. **Replace the store.** Foundations, the single-node switch, then snapshot
    and restore (#64 to #71, #75). The operation list (#8) moves onto it. This
    can run alongside steps 2 to 5, and the pilot crosses it as an upgrade.

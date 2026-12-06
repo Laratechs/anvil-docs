@@ -11,6 +11,18 @@ listed under **Breaking changes**.
 
 ## Unreleased
 
+### Added
+
+- **Server metrics.** With `metrics { listen = "127.0.0.1:9464" }` (or
+  `ANVIL_METRICS_LISTEN`), the server serves Prometheus metrics at
+  `/metrics` on a listener of their own, over plain http and without
+  sign-in: unfinished operations by state and kind, finished operations
+  and how long they took, each Terraform command's duration and result, the
+  worker pool's queue and busy workers, API requests by route and status,
+  and calls to GitHub and the identity provider by status
+  ([Metrics](docs/server.md#metrics),
+  [#82](https://github.com/Laratechs/anvil/issues/82)).
+
 ## v0.3.0 (2026-12-06)
 
 ### Breaking changes

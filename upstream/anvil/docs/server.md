@@ -176,6 +176,55 @@ nothing more. For one they don't, such as a self-signed certificate while
 trying Anvil out, the CLI refuses the server until told not to check it:
 `-tls-skip-verify`, or `ANVIL_TLS_SKIP_VERIFY=true` ([Using the CLI](cli.md#servers-with-a-self-signed-certificate)).
 
+## Metrics
+
+The server can serve Prometheus metrics at `/metrics` on a listener of their
+own, so you can see how much work is waiting, how long applies take, and
+whether calls to GitHub or the identity provider are failing:
+
+```hcl
+metrics {
+  listen = "127.0.0.1:9464" # or ANVIL_METRICS_LISTEN
+}
+```
+
+Without it there is no metrics listener. It serves plain http and asks
+nobody to sign in, because Prometheus can't sign in with Okta. What it shows
+is counts and durations, never a service's name, a requester or a secret,
+but choose an address only Prometheus can reach: the loopback interface with
+Prometheus or an agent on the same host, or a private network. The API's own
+listener doesn't serve `/metrics`. A taken address stops the server at
+start.
+
+| Metric | Type | Labels | What it shows |
+| --- | --- | --- | --- |
+| `anvil_operations` | gauge | `state`, `kind` | Unfinished operations, read from the store at every scrape. `state` is `queued`, `running` or `retrying`; every state and kind is reported, zero or not |
+| `anvil_operation_duration_seconds` | histogram | `kind`, `outcome` | Time from an operation's request to its end, which is what its requester waits, retries included. `outcome` is `succeeded` or `failed` (a cancelled operation fails). Its `_count` is the operations finished |
+| `anvil_terraform_command_duration_seconds` | histogram | `command`, `result` | Each terraform command: `command` is `init`, `apply`, `output`, `plan`, `show` or `state` (a teardown is an `apply`); `result` is `ok` or `error`. Calls to a cloud happen inside Terraform, so a failing cloud shows here |
+| `anvil_queue_services` | gauge | | Services waiting for a worker. One waiting to retry, or behind another server's lease, isn't queued until its wait is over |
+| `anvil_workers_busy` | gauge | | Workers running Terraform for a service |
+| `anvil_workers` | gauge | | The size of the worker pool (`workers`) |
+| `anvil_http_requests_total` | counter | `route`, `code` | API requests. `route` is the route's pattern, such as `GET /v1/services/{name}`, or `unmatched`; `code` is the status code |
+| `anvil_outbound_request_duration_seconds` | histogram | `system`, `code` | Requests Anvil made itself. `system` is `github` or `identity_provider`; `code` is the status code, or `error` when there was no response |
+| `anvil_build_info` | gauge | `version` | Always 1; `version` is the server's release |
+
+`kind` is an operation's kind: `create`, `import`, `update`, `restore`,
+`deploy`, `undeploy`, `migrate`, `archive`, `delete`, `attach-addon`,
+`detach-addon` or `plan`, or `unknown` for one recorded before operations had
+kinds. The Prometheus client's own `go_*` and `process_*` metrics are served
+too.
+
+Some questions they answer:
+
+- Is work piling up? `anvil_queue_services` stays above zero, or
+  `anvil_workers_busy` equals `anvil_workers` for long.
+- Are applies failing?
+  `rate(anvil_terraform_command_duration_seconds_count{command="apply",result="error"}[1h])`.
+- How long do developers wait? `histogram_quantile(0.9,
+  sum by (le, kind) (rate(anvil_operation_duration_seconds_bucket[1d])))`.
+- Is GitHub refusing Anvil? `anvil_outbound_request_duration_seconds_count`
+  with `system="github"` and a `code` of `401`, `403`, `5xx` or `error`.
+
 ## Choose a catalog
 
 `catalog { source = "..." }` is required: a directory, or a Git source pinned
@@ -272,13 +321,10 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | --- | --- | --- | --- | --- |
 | | `ANVIL_CONFIG` | `-config` | | The HCL configuration file |
 | `listen` | `ANVIL_LISTEN` | `-listen` | `:8080` | Listen address |
+| `metrics.listen` | `ANVIL_METRICS_LISTEN` | | | Address to serve Prometheus metrics on, at `/metrics`, over plain http and without sign-in ([Metrics](#metrics)). Unset serves none |
 | `tls.cert_file` | `ANVIL_TLS_CERT_FILE` | | | Path to the server's TLS certificate (PEM, followed by any intermediates). With `tls.key_file`, the server serves https instead of http ([Serve over https](#serve-over-https)) |
 | `tls.key_file` | `ANVIL_TLS_KEY_FILE` | | | Path to the certificate's private key (PEM). Needs `tls.cert_file` |
-<<<<<<< HEAD
 | `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | Service records, operations, tombstones, rendered Terraform and fetched catalog revisions. **Must be persistent.** The only path the server writes (with the system temp directory): Terraform and git run with `HOME`, the XDG directories, `TF_CLI_CONFIG_FILE` and `GIT_CONFIG_GLOBAL` under its `home/`, so the server's account needs no home directory, and an operator's `~/.terraformrc` or `~/.gitconfig` doesn't apply. Put CLI configuration Terraform should read, such as a provider mirror, in `home/.terraformrc`. Records from v0.1.0 are migrated as they are read. |
-=======
-| `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | Service records, operations, tombstones, rendered Terraform and fetched catalog revisions. **Must be persistent.** Records from v0.1.0 are migrated as they are read. |
->>>>>>> worktree-docs-off-topic-wording
 | `workers` | `ANVIL_WORKERS` | | `4` | How many Terraform applies run at once |
 | `retry_backoff` | `ANVIL_RETRY_BACKOFF` | | `1m,4m,16m` | The waits before each retry of an apply that failed for a [transient reason](how-it-works.md#retrying-transient-failures), as comma-separated durations such as `1s,2s,3s`: their number is the number of retries. `0` or `none` turns retries off |
 | `github.organization` | `ANVIL_GITHUB_ORG` | | `Laratechs` | Organization |
@@ -374,3 +420,6 @@ which the server verifies against the issuer's published keys
 ([Setting up sign-in with Okta](okta.md)). The server holds no secret for
 this, and reads the issuer's metadata when it starts, so it refuses to start
 if the issuer is wrong or unreachable.
+
+What these credentials can do, who can make the server use them, and how to
+protect them is in the [security model](security.md).

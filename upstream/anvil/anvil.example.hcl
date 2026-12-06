@@ -16,6 +16,13 @@ workers  = 4                # ANVIL_WORKERS: Terraform applies run at once
 #   key_file  = "/secrets/anvil.key" # ANVIL_TLS_KEY_FILE: PEM, a path, not the key
 # }
 
+# Serve Prometheus metrics at /metrics on their own listener
+# (docs/server.md#metrics): plain http, no sign-in, so choose an address
+# only Prometheus can reach. Without this block there are none.
+metrics {
+  listen = "127.0.0.1:9464" # ANVIL_METRICS_LISTEN
+}
+
 github {
   organization = "Laratechs" # ANVIL_GITHUB_ORG
 
