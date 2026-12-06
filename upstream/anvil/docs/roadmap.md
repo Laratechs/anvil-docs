@@ -1,7 +1,7 @@
 # Roadmap to 1.0
 
 What stands between Anvil today and a 1.0 release. This page is a snapshot
-taken on 2026-11-14, at v0.2.0. The
+taken on 2026-12-06, at v0.2.0 and the changes merged since. The
 [issue tracker](https://github.com/Laratechs/anvil/issues) is the source of
 truth for each item, and the [changelog](../CHANGELOG.md) records what ships.
 
@@ -50,6 +50,39 @@ Built and released, or merged for the next release:
   [validation harness](../e2e/README.md) against the real binary, Terraform
   and GitHub, and an upgrade scenario from the previous release.
 
+## What a deployment will be
+
+The deployment model changes before 1.0, so that Anvil stays a platform on
+top of GCP and GitHub rather than a wrapper over Cloud Run. None of this is
+built yet; the [parent issue](https://github.com/Laratechs/anvil/issues/99)
+tracks it.
+
+- **A deployment is any running copy of a service's code that Anvil set
+  up:** a Cloud Run service today, and later perhaps workloads on GKE, a VM
+  running Docker or a Nomad job. Each runtime is a deployment definition in
+  the catalog.
+- **A service may have several deployments at once,** each on its own
+  runtime: an API on Cloud Run and a worker beside it is one service, not
+  two.
+- **The runtime spec is the team's,** in the runtime's own format (a Cloud
+  Run service YAML, Kubernetes manifests, a Nomad jobspec), kept in the
+  service's repository and put in place by the team's CI. Anvil doesn't
+  translate it, and there is no Anvil-wide workload spec.
+- **A service's own cloud is a place deployments land,** as the shared
+  project is, not a kind of deployment. Whose account a deployment runs in
+  is separate from which runtime runs it.
+- **Files in a team's repository are seeded once** and then the team's.
+  Only `.github/anvil-ci.env`, Anvil's handoff of deployment variables to
+  CI, stays managed.
+- **Anvil never rolls out versions.** CI deploys with the runtime's own
+  tools.
+
+That draws the line. Anvil owns a service's lifecycle and each deployment's
+boundary: its identities and what they may do, its image repository, its
+names and where it lands. How the workload runs, and its logs and consoles,
+stay with the base platform, where `gcloud`, the console and the runtime's
+own docs keep working.
+
 ## The gap
 
 Each item's state is one of:
@@ -66,13 +99,13 @@ gate 1: a workflow that isn't on it doesn't hold up 1.0.
 
 | Gap | State | Issue |
 | --- | --- | --- |
-| Memory, CPU and scaling: changes made outside Anvil are reset at the next apply | Decide | [#43](https://github.com/Laratechs/anvil/issues/43) |
+| Memory, CPU, scaling and probes: the team's own Cloud Run spec, which Anvil stops resetting | Ready | [#43](https://github.com/Laratechs/anvil/issues/43) |
 | Reading a service's own logs and metrics: developers sign in to the platform's project with Okta | Verify | [#45](https://github.com/Laratechs/anvil/issues/45) |
-| Links to a service's console, logs and CI, which open once #45 is set up | Decide | [#9](https://github.com/Laratechs/anvil/issues/9) |
-| A warning when an apply overwrites a managed file the team changed | Decide | [#79](https://github.com/Laratechs/anvil/issues/79) |
+| Links to a service's console, logs and CI, as a runtime-neutral map each deployment reports, which open once #45 is set up | Decide | [#9](https://github.com/Laratechs/anvil/issues/9), [#101](https://github.com/Laratechs/anvil/issues/101) |
+| Lint configuration is seeded once and the team's after creation, as CI already is | Ready | [#79](https://github.com/Laratechs/anvil/issues/79) |
 | Removing a deployment without deleting the service, which also lets its type change | Verify | [#7](https://github.com/Laratechs/anvil/issues/7) |
-| Bringing an existing repository under Anvil: built; whether Anvil's CI replaces the repository's own is still open | Verify | [#10](https://github.com/Laratechs/anvil/issues/10) |
-| Work that doesn't fit a Cloud Run service: a scheduled job, a queue worker, a second deployment beside the first | Decide | [#80](https://github.com/Laratechs/anvil/issues/80) |
+| Bringing an existing repository under Anvil: built; import still replaces the repository's own CI and lint files, and will keep them | Ready | [#10](https://github.com/Laratechs/anvil/issues/10) |
+| Which runtime comes after Cloud Run, for work such as a scheduled job or a queue worker | Decide | [#80](https://github.com/Laratechs/anvil/issues/80) |
 
 For logs and metrics, the platform team grants the Okta developers group
 read access to the platform's project once, at setup
@@ -81,13 +114,14 @@ can read every service there.
 
 One needs the most thought:
 
-- [#80](https://github.com/Laratechs/anvil/issues/80) asks what the platform
-  rules out. It offers one kind of deployment, a container that answers HTTP
-  requests, and the only way out is a project of the service's own, which
-  starts empty and has no add-ons. The pilot should say which shapes real
-  services need before anything is built. One part can't wait for it:
-  whether a service may ever have more than one deployment shapes the stored
-  record, so it is decided before the freeze.
+- [#80](https://github.com/Laratechs/anvil/issues/80) asks which runtime
+  comes after Cloud Run. Today the catalog offers one, a container that
+  answers HTTP requests. Whether a service may have more than one deployment
+  is decided (yes,
+  [#100](https://github.com/Laratechs/anvil/issues/100)), and a new runtime
+  is a deployment definition in the catalog, so what remains is which one
+  first. Real services decide that: each time a pilot developer needs
+  something the catalog doesn't offer, it is recorded on #80.
 
 ### Gate 2: the platform team can see and steer a change
 
@@ -132,15 +166,17 @@ changing them, so it [follows 1.0](#after-10).
 
 ### Gate 4: what the docs describe has run for real
 
-Three features are built and tested against fakes or mock providers only,
-and nobody but the maintainer has used Anvil.
+Two features are built and tested against fakes or mock providers only. A
+second engineer has set up the CLI and created a service from the docs
+alone ([#85](https://github.com/Laratechs/anvil/issues/85)), but nobody
+else has used Anvil for real work yet. Self-managed GCP projects are no
+longer verified here: they are being redesigned as a service's own cloud, in
+[gate 5](#gate-5-the-interfaces-are-worth-keeping).
 
 | Gap | State | Issue |
 | --- | --- | --- |
 | Sign-in and roles against a real Okta authorization server | Verify | [#52](https://github.com/Laratechs/anvil/issues/52) |
-| Self-managed GCP projects: create, CI image push, force delete | Verify | [#41](https://github.com/Laratechs/anvil/issues/41) |
 | The PostgreSQL add-on on real Cloud SQL, including detaching while connections are open | Verify | [#42](https://github.com/Laratechs/anvil/issues/42) |
-| A second person sets up their CLI and creates a service from the docs alone | Ready | [#85](https://github.com/Laratechs/anvil/issues/85) |
 | The pilot | Ready | [#86](https://github.com/Laratechs/anvil/issues/86) |
 
 **The pilot** is two developers, the maintainer and one other, running real
@@ -152,11 +188,16 @@ issues settle the Decide items in gates 1 and 2.
 ### Gate 5: the interfaces are worth keeping
 
 Whatever ships in 1.0 stays. These are what would be frozen by accident.
+The first four rows are the deployment model
+([above](#what-a-deployment-will-be)), under one
+[parent issue](https://github.com/Laratechs/anvil/issues/99).
 
 | Gap | State | Issue |
 | --- | --- | --- |
-| Names from before deployments: `spec.clouds`, `cloud_<name>` and a binding's `provider` still say cloud ([Glossary](../CONTEXT.md#names-from-before-deployments)). Rename them, or keep them for good | Decide | [#87](https://github.com/Laratechs/anvil/issues/87) |
-| Whether a service may ever have more than one deployment. The record holds a list and the engine allows one | Decide | [#80](https://github.com/Laratechs/anvil/issues/80) |
+| Names from before deployments: `spec.clouds`, `cloud_<name>` and a binding's `provider` still say cloud ([Glossary](../CONTEXT.md#names-from-before-deployments)). Decided: rename them to deployment, before a service can have several | Ready | [#87](https://github.com/Laratechs/anvil/issues/87) |
+| A service can have several deployments. Decided yes; the record holds a list and the engine allows one. Open: how deployments are named and how the CLI shows several | Decide | [#100](https://github.com/Laratechs/anvil/issues/100) |
+| The engine and CLI stop assuming an HTTP container on Cloud Run: runtime-neutral status keys instead of `url`, `public` and `console_url`, and the ghcr.io image status retired | Decide | [#101](https://github.com/Laratechs/anvil/issues/101), [#98](https://github.com/Laratechs/anvil/issues/98) |
+| A service's own cloud is a place its deployments land, not a kind of deployment. Open: the word for where a deployment lands, and the commands | Decide | [#41](https://github.com/Laratechs/anvil/issues/41) |
 | MVP leftovers in the API: the deprecated top-level `description` and `error`, and `?wait=true` ([Compatibility notes](api.md#compatibility-notes)) | Ready | [#88](https://github.com/Laratechs/anvil/issues/88) |
 | Catalog contract 2 is still read, and the contract that 1.0 freezes isn't chosen | Decide | [#89](https://github.com/Laratechs/anvil/issues/89) |
 | Upgrade code for releases nobody runs: settings that moved to bindings, deployments from before bindings, services created with a team ([Older releases](releases.md#older-releases)) | Ready | [#90](https://github.com/Laratechs/anvil/issues/90) |
@@ -170,14 +211,14 @@ The gates don't have to close in order, and the store work depends on
 nothing else here. The pilot starts early, because it is what settles the
 open decisions.
 
-1. **Prove what's built.** Run sign-in, self-managed projects and the
-   PostgreSQL add-on for real, and correct the guides. This is checking, not
-   building, and everything after it stands on these features.
+1. **Prove what's built.** Run sign-in and the PostgreSQL add-on for real,
+   and correct the guides. This is checking, not building, and everything
+   after it stands on these features.
 2. **Unblock the pilot.** Secrets (#6, verified), import (#10) for the services that
    already exist, and team-owned CI (#77, verified).
-3. **Start the pilot** on the current server. Record what it turns up
-   against sizing (#43), logs (#45), links (#9) and the limits of Cloud Run
-   (#80).
+3. **Start the pilot** on the current server, with the team's own Cloud Run
+   spec (#43) and lint configuration (#79). Record what it turns up against
+   logs (#45), links (#9) and the runtime after Cloud Run (#80).
 4. **Remove the remaining tickets,** in the order the pilot asks for them.
    Undeploy (#7) follows.
 5. **Show what a change will do.** The catalog marker (#50), plan (#47),
@@ -186,8 +227,12 @@ open decisions.
 6. **Replace the store.** Foundations, the single-node switch, then snapshot
    and restore (#64 to #71, #75). The operation list (#8) moves onto it. This
    can run alongside steps 2 to 5, and the pilot crosses it as an upgrade.
-7. **Freeze.** Settle the names, remove the leftovers, write the
-   compatibility policy, and tag a release candidate.
+7. **Change the deployment model.** The rename (#87) first, then several
+   deployments per service (#100), the runtime-neutral engine and CLI (#101)
+   and a service's own cloud as a place (#41). Each changes the stored
+   record or the catalog contract, so all of them land before the freeze.
+8. **Freeze.** Remove the leftovers, write the compatibility policy, and tag
+   a release candidate. The names are settled (#87).
 
 ## After 1.0
 

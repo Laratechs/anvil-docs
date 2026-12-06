@@ -5,6 +5,27 @@ Anvil is before 1.0, so some of these will change; the
 [changelog](../CHANGELOG.md) records each change. The
 [roadmap](roadmap.md) says what is left before 1.0.
 
+## Principles
+
+Anvil sits on top of GCP and GitHub. These rules keep it a platform on top
+of them rather than a wrapper around them.
+
+- **Anvil abstracts what only it owns:** that a service exists and its
+  lifecycle, each deployment's boundary (its identities, what they may do,
+  its image repository and its names), where deployments land, and shared
+  add-ons. Nothing underneath models these for Anvil.
+- **Anvil passes through what the base platform already models well.**
+  Developers read logs in the GCP console, not through Anvil. The catalog is
+  plain Terraform, and a PostgreSQL tenant is plain PostgreSQL.
+- **Guardrails configure the base platform before Anvil refuses a
+  request.** A boundary is held by IAM or organization policy where it can
+  be: `ci-<service>` can act only as `run-<service>`, so CI can't deploy
+  with another service's identity, whatever it asks for.
+- **Every refusal names its reason** and what to do instead.
+- **Anvil floats.** When GCP or GitHub ship something Anvil does, or nothing
+  consumes what Anvil does, Anvil retires its own version. The templates
+  stopped publishing images to ghcr.io once nothing pulled them from there.
+
 ## Decisions
 
 - **Requests describe desired state.** Every request says what you want, not
