@@ -18,12 +18,18 @@
 
 import GithubSlugger from 'github-slugger';
 
-/** Which tone each state is shown in, in display order. A look decision. */
+/**
+ * Which tone each state is shown in, in display order (nearest done first,
+ * so a summary bar fills from the left). A look decision. The states are
+ * Anvil's issue Status, defined in its roadmap: Decide needs a person,
+ * Ready is queued for an agent to build, Verify needs a person to check it
+ * against the real thing, Done is built, merged and tested.
+ */
 const tones = {
-  ready: 'success',
+  done: 'success',
   verify: 'info',
+  ready: 'neutral',
   decide: 'warning',
-  untracked: 'neutral',
 };
 const order = Object.keys(tones);
 

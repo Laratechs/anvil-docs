@@ -1,13 +1,15 @@
 /*
  * Status tables: the markup theme/markdown.mjs adds to an upstream
- * Markdown table with a "State" column. Tokens only; the four tones are
- * the design system's status colours, plus a neutral.
+ * Markdown table with a "State" column. Tokens only; the tones are the
+ * design system's status colours, plus a neutral. A tone's bar segment is
+ * --tone-fill, which is --tone except for the neutral: its segment is the
+ * empty track, so work not yet built reads as unfilled.
  */
 
 [data-tone='success'] { --tone: var(--anvil-success); --tone-subtle: var(--anvil-success-subtle); }
 [data-tone='info'] { --tone: var(--anvil-info); --tone-subtle: var(--anvil-info-subtle); }
 [data-tone='warning'] { --tone: var(--anvil-warning); --tone-subtle: var(--anvil-warning-subtle); }
-[data-tone='neutral'] { --tone: var(--anvil-text-subtle); --tone-subtle: var(--anvil-surface-raised); }
+[data-tone='neutral'] { --tone: var(--anvil-text-subtle); --tone-subtle: var(--anvil-surface-raised); --tone-fill: var(--anvil-border); }
 
 /* A state: the tone as text and edge, on its subtle background. */
 .anvil-status {
@@ -109,7 +111,7 @@
 }
 .anvil-bar span {
   flex-basis: 0;
-  background: var(--tone);
+  background: var(--tone-fill, var(--tone));
 }
 
 @media (max-width: 40rem) {
