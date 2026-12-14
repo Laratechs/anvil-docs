@@ -225,6 +225,94 @@ Some questions they answer:
 - Is GitHub refusing Anvil? `anvil_outbound_request_duration_seconds_count`
   with `system="github"` and a `code` of `401`, `403`, `5xx` or `error`.
 
+## Traces
+
+The server can send OpenTelemetry traces over OTLP/HTTP to Grafana Tempo, or
+to a collector in front of it:
+
+```hcl
+tracing {
+  endpoint = "http://tempo:4318" # or ANVIL_TRACING_ENDPOINT
+}
+```
+
+Without it nothing is traced. An endpoint without a path gets OTLP's
+`/v1/traces`. The standard variables set the rest: `OTEL_SERVICE_NAME`
+(default `anvil`), `OTEL_RESOURCE_ATTRIBUTES` (such as
+`deployment.environment.name=prod`), `OTEL_TRACES_SAMPLER` (default: every
+trace), and `OTEL_EXPORTER_OTLP_HEADERS` for an endpoint that wants a token.
+An endpoint that is down loses spans, logs a warning and affects nothing else.
+
+**One request is one trace.** The operation a request creates records its
+`traceparent`, and the work done for it later joins that trace: the apply,
+each retry, a plan, and a resume after a restart. When one apply carries out
+several requests, it joins the newest one's trace and links to the others. A
+caller that sends a `traceparent` header, such as a CI job, has the request
+join its own trace.
+
+| Span | What it is |
+| --- | --- |
+| `POST /v1/services`, ... | An API request, named by its route. `/healthz` isn't traced |
+| `reconcile service` | One apply attempt, or a teardown |
+| `plan service` | One plan |
+| `reconcile instance` | Creating, updating or destroying an add-on's shared instance. It starts a trace of its own |
+| `terraform init`, `terraform apply`, ... | Each terraform command. Calls to a cloud happen inside it |
+| `github GET`, `identity_provider GET`, ... | Each request Anvil made itself |
+
+Spans name what they are about in `anvil.service.name`, `anvil.operation.id`,
+`anvil.operation.kind`, `anvil.generation`, `anvil.attempt` and
+`anvil.instance.name`. So in Tempo, `{ span.anvil.service.name = "orders" }`
+finds a service's traces. The trace ID of an operation is the second field of
+its `traceparent` (`anvil operation get -json <id>`).
+
+A span is sent when it ends, so a running apply shows its finished terraform
+commands before the apply itself. An apply cut off by a crash sends no span.
+
+### Correlating in Grafana
+
+- **Logs:** a line the server logs for a traced request or apply has
+  `trace_id` and `span_id`.
+- **Metrics:** with tracing on, `anvil_operation_duration_seconds`,
+  `anvil_terraform_command_duration_seconds`,
+  `anvil_outbound_request_duration_seconds` and `anvil_http_requests_total`
+  carry [exemplars](https://prometheus.io/docs/specs/om/open_metrics_spec/#exemplars)
+  labelled `trace_id`. Prometheus keeps them only when started with
+  `--enable-feature=exemplar-storage`.
+
+Point Grafana's data sources at each other, for example when provisioning them:
+
+```yaml
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    url: http://prometheus:9090
+    jsonData:
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    url: http://tempo:3200
+    jsonData:
+      tracesToMetrics:
+        datasourceUid: prometheus
+        queries:
+          - name: Terraform apply p95
+            query: histogram_quantile(0.95, sum by (le) (rate(anvil_terraform_command_duration_seconds_bucket{command="apply"}[5m])))
+```
+
+If the server's log goes to Loki, add a derived field there that matches
+`"trace_id":"(\w+)"` and links to Tempo.
+
+With tracing on, a scraper that asks for the OpenMetrics format gets it, which
+is how exemplars travel; Prometheus asks. OpenMetrics writes a bucket's bound
+as `le="1.0"` where the text format writes `le="1"`. Prometheus 3 stores both
+the same way; on Prometheus 2, turning tracing on starts new bucket series, so
+check queries that name an `le` value.
+
 ## Choose a catalog
 
 `catalog { source = "..." }` is required: a directory, or a Git source pinned
@@ -322,6 +410,7 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | | `ANVIL_CONFIG` | `-config` | | The HCL configuration file |
 | `listen` | `ANVIL_LISTEN` | `-listen` | `:8080` | Listen address |
 | `metrics.listen` | `ANVIL_METRICS_LISTEN` | | | Address to serve Prometheus metrics on, at `/metrics`, over plain http and without sign-in ([Metrics](#metrics)). Unset serves none |
+| `tracing.endpoint` | `ANVIL_TRACING_ENDPOINT` | | | OTLP/HTTP endpoint to send traces to, such as `http://tempo:4318` ([Traces](#traces)). Unset traces nothing |
 | `tls.cert_file` | `ANVIL_TLS_CERT_FILE` | | | Path to the server's TLS certificate (PEM, followed by any intermediates). With `tls.key_file`, the server serves https instead of http ([Serve over https](#serve-over-https)) |
 | `tls.key_file` | `ANVIL_TLS_KEY_FILE` | | | Path to the certificate's private key (PEM). Needs `tls.cert_file` |
 | `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | The embedded record store (`state.db` and `raft/`: services, add-on instances, bindings, operations, tombstones and idempotency keys), rendered Terraform and fetched catalog revisions. **Must be persistent.** The only path the server writes (with the system temp directory): Terraform and git run with `HOME`, the XDG directories, `TF_CLI_CONFIG_FILE` and `GIT_CONFIG_GLOBAL` under its `home/`, so the server's account needs no home directory, and an operator's `~/.terraformrc` or `~/.gitconfig` doesn't apply. Put CLI configuration Terraform should read, such as a provider mirror, in `home/.terraformrc`. A data directory from before the record store (v0.3.0 and earlier) is not read, and nothing migrates it ([Older releases](releases.md#records-moved-into-an-embedded-store)). |

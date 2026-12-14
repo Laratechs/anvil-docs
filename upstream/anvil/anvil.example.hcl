@@ -23,6 +23,12 @@ metrics {
   listen = "127.0.0.1:9464" # ANVIL_METRICS_LISTEN
 }
 
+# Send OpenTelemetry traces over OTLP/HTTP to Tempo or a collector
+# (docs/server.md#traces). Without this block nothing is traced.
+# tracing {
+#   endpoint = "http://127.0.0.1:4318" # ANVIL_TRACING_ENDPOINT
+# }
+
 github {
   organization = "Laratechs" # ANVIL_GITHUB_ORG
 

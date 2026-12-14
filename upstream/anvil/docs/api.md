@@ -19,9 +19,7 @@ takes is one of these requests.
 - **Idempotency keys.** Writes accept an `Idempotency-Key` header, remembered
   for 24 hours per requester. A retry with the same key returns the original
   operation.
-- **Synchronous writes.** `?wait=true` on a write blocks until the operation
-  finishes and returns `201` (`200` for a delete), or `502` with the failure.
-- **Errors.** `{"error", "fields"?, "service"?}` with status:
+- **Errors.** `{"error", "fields"?}` with status:
   - `400`: invalid, with per-field messages in `fields`;
   - `401`: no access token, or one Anvil doesn't accept (expired, or not
     issued for Anvil), with a `WWW-Authenticate: Bearer` header. The reason
@@ -48,7 +46,7 @@ takes is one of these requests.
 | `POST /v1/services/{name}/deployment` | `{"type"?,"deployment"?,"options"?,"binding"?}` | `200` if unchanged, `202` operation queued, `409` for another type or a second deployment |
 | `DELETE /v1/services/{name}/deployment?confirm={name}` | | `200` if the service has no deployment, `202` operation queued, `400` without `confirm`, `409` for an archived service or a deployment Anvil can't delete |
 | `POST /v1/services/{name}/migrate?confirm={name}` | | `200` if unchanged, `202` operation queued, `409` if the binding's latest revision isn't valid |
-| `POST /v1/services/{name}/plan[?binding=latest]` | | `202` `{"operation","service"}` for a `plan` operation (see [Plans](#plans)), `400` for another `binding` or for `wait`, `409` for an archived or never-applied service, or a latest binding revision that isn't valid |
+| `POST /v1/services/{name}/plan[?binding=latest]` | | `202` `{"operation","service"}` for a `plan` operation (see [Plans](#plans)), `400` for another `binding`, `409` for an archived or never-applied service, or a latest binding revision that isn't valid |
 
 A service body has `id`, `spec`, `status` (with the derived `phase`) and
 `generation`. The `id` (`svc_` and a time-sortable string) is given when the
@@ -57,8 +55,7 @@ and restore; a service created again under the same name after a force delete
 gets a new one. Services created before IDs have an empty `id`. Status lives
 only under `status`: the repository and image in `status.repository_url` and
 `status.image`, and each deployment, with its catalog definition's `title`, in
-`status.clouds`. Services have no team: a body
-with `team`, or `?team=` on the list, is a `400` saying to omit it.
+`status.clouds`.
 
 ### Importing a repository
 
@@ -152,6 +149,10 @@ service's last operation, and then this is a plain `404`. A deleted
 service's tombstone can name an operation that is gone; treat a `404` for an
 operation you did not just create as "aged out".
 
+When the server traces ([Traces](server.md#traces)), an operation has the
+`traceparent` of the request that created it, as W3C Trace Context writes it;
+its second field is the trace ID.
+
 With `wait`, it long-polls (up to 5 minutes) until the operation's `revision`
 differs from `N` (default: the current one), for example when it starts
 running, makes progress or finishes. A running operation has:
@@ -204,9 +205,8 @@ service would change now, with the server's catalog and settings and the
 binding revisions the service records, or with each deployment's binding at
 its latest revision for `?binding=latest`, which previews a migrate. It
 changes nothing, so it takes no `confirm`, and it honors an `Idempotency-Key`.
-It answers `202` with the operation; it takes no `wait`, since the service in
-that answer holds no plan. Read the operation with
-`GET /v1/operations/{id}?wait=DURATION`.
+It answers `202` with the operation, which carries the plan when it finishes.
+Read it with `GET /v1/operations/{id}?wait=DURATION`.
 
 When the operation succeeds it has `plan`:
 
@@ -372,9 +372,5 @@ hands work the snapshot records as unfinished to its workers again.
 
 ## Compatibility notes
 
-- A service body's top-level `description` and `error`, from v0.1.0, are
-  still included and deprecated. Read `spec` and `status` instead.
-- `?wait=true` on a write keeps v0.1.0's synchronous behavior: the request
-  returns when the apply finishes.
 - Deployments created before bindings were recorded are migrated when the
   server starts; see [Releases and upgrades](releases.md#deployments-created-before-bindings).

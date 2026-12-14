@@ -18,6 +18,14 @@ listed under **Breaking changes**.
   nothing migrates them ([Older
   releases](docs/releases.md#records-moved-into-an-embedded-store),
   [#69](https://github.com/Laratechs/anvil/issues/69)).
+- **The API's v0.1.0 leftovers are gone.** A service body no longer has the
+  top-level `description` and `error`: read `spec.description` and the
+  `Ready` condition under `status`. `?wait=true` no longer makes a write
+  wait: every write that has work to do answers `202` with its operation,
+  which you follow with `GET /v1/operations/{id}?wait=DURATION`. An error
+  body no longer carries `service`. A `team` in a body is refused like any
+  other unknown field, and `?team=` on the list is ignored
+  ([#88](https://github.com/Laratechs/anvil/issues/88)).
 
 ### Added
 
