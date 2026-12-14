@@ -39,6 +39,13 @@ listed under **Breaking changes**.
   ([Metrics](docs/server.md#metrics),
   [#82](https://github.com/Laratechs/anvil/issues/82)).
 
+### Fixed
+
+- **The server stops promptly while a client connects.** A connection
+  accepted as the server began to stop could hold shutdown open for 5
+  seconds; it is now closed at once, like other connections that haven't
+  sent a request ([#118](https://github.com/Laratechs/anvil/issues/118)).
+
 ## v0.3.0 (2026-12-06)
 
 ### Breaking changes
