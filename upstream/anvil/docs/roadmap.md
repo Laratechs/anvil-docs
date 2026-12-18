@@ -108,7 +108,7 @@ gate 1: a workflow that isn't on it doesn't hold up 1.0.
 | Links to a service's console, logs and CI, as a runtime-neutral map each deployment reports, which open once #45 is set up | Decide | [#9](https://github.com/Laratechs/anvil/issues/9), [#101](https://github.com/Laratechs/anvil/issues/101) |
 | Lint configuration is seeded once and the team's after creation, as CI already is | Ready | [#79](https://github.com/Laratechs/anvil/issues/79) |
 | Removing a deployment without deleting the service, which also lets its type change | Done | [#7](https://github.com/Laratechs/anvil/issues/7) |
-| Bringing an existing repository under Anvil: built; import still replaces the repository's own CI and lint files, and will keep them | Ready | [#10](https://github.com/Laratechs/anvil/issues/10) |
+| Bringing an existing repository under Anvil: built; import still replaces the repository's own CI and lint files, and will keep them | Decide | [#10](https://github.com/Laratechs/anvil/issues/10) |
 | Which runtime comes after Cloud Run, for work such as a scheduled job or a queue worker | Decide | [#80](https://github.com/Laratechs/anvil/issues/80) |
 
 For logs and metrics, the platform team grants the Okta developers group

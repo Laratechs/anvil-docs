@@ -245,6 +245,7 @@ is a load error.
 | `anvil.description` | both | The service description, may be `""` | `var.anvil.description` |
 | `anvil.lifecycle` | both | `"active"` or `"archived"` | `var.anvil.lifecycle` |
 | `anvil.org` | both | The GitHub organization Anvil serves | `var.anvil.org` |
+| `anvil.imported` | both | `true` for a service made by `anvil service import`, for its whole life; `false` otherwise, and for an add-on's instance | `var.anvil.imported` |
 | `settings.<x>` | both | This definition's settings, defaults applied | `var.settings.<key>.<x>` |
 | `binding.name` | deployment with a `binding { }` block | The name of the binding this deployment uses | `var.binding.<key>.name` |
 | `binding.<x>` | deployment with a `binding { }` block | A value of the binding revision this deployment uses, defaults applied; `<x>` must be declared in the block | `var.binding.<key>.<x>` |
@@ -575,6 +576,11 @@ that declares it, so such a catalog sets `requires_anvil` to that release.
   a repository exists, as the Laratechs catalog's `ignore_changes` does, so
   the template's code never reaches an imported repository. Kept-in-sync
   files still do: they are the managed files the plan lists.
+- **`anvil.imported` says the repository was adopted.** It is `true` from
+  the import on, so a module can tell an adopted repository from one it
+  created, and add only the files the repository lacks. Servers older than
+  the release that has it fail to plan a definition that reads it, so such
+  a catalog sets `requires_anvil` to that release.
 - **Import takes no deployment.** Give the service one afterwards, as for any
   service.
 - **Force delete destroys the imported repository,** as for any service:

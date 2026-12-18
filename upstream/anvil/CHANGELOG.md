@@ -38,6 +38,12 @@ listed under **Breaking changes**.
   and calls to GitHub and the identity provider by status
   ([Metrics](docs/server.md#metrics),
   [#82](https://github.com/Laratechs/anvil/issues/82)).
+- **`anvil.imported` in the catalog contract.** A definition can tell a
+  service made by `anvil service import` from one created from a template,
+  so its modules can leave an adopted repository's own files alone. A
+  catalog that uses it sets `requires_anvil` to this release
+  ([Importing](docs/catalog-contract.md#importing-an-existing-repository),
+  [#119](https://github.com/Laratechs/anvil/issues/119)).
 
 ### Fixed
 
