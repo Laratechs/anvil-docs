@@ -105,7 +105,7 @@ gate 1: a workflow that isn't on it doesn't hold up 1.0.
 | --- | --- | --- |
 | Memory, CPU, scaling and probes: the team's own Cloud Run spec, which Anvil stops resetting | Ready | [#43](https://github.com/Laratechs/anvil/issues/43) |
 | Reading a service's own logs and metrics: developers sign in to the platform's project with Okta | Verify | [#45](https://github.com/Laratechs/anvil/issues/45) |
-| Links to a service's console, logs and CI, as a runtime-neutral map each deployment reports, which open once #45 is set up | Decide | [#9](https://github.com/Laratechs/anvil/issues/9), [#101](https://github.com/Laratechs/anvil/issues/101) |
+| Links to a service's console, logs and CI, as a runtime-neutral map each deployment reports, which open once #45 is set up | Ready | [#9](https://github.com/Laratechs/anvil/issues/9), [#101](https://github.com/Laratechs/anvil/issues/101) |
 | Lint configuration is seeded once and the team's after creation, as CI already is | Ready | [#79](https://github.com/Laratechs/anvil/issues/79) |
 | Removing a deployment without deleting the service, which also lets its type change | Done | [#7](https://github.com/Laratechs/anvil/issues/7) |
 | Bringing an existing repository under Anvil: built; import still replaces the repository's own CI and lint files, and will keep them | Decide | [#10](https://github.com/Laratechs/anvil/issues/10) |
@@ -200,7 +200,7 @@ The first four rows are the deployment model
 | --- | --- | --- |
 | Names from before deployments: `spec.clouds`, `cloud_<name>` and a binding's `provider` still say cloud ([Glossary](../CONTEXT.md#names-from-before-deployments)). Decided: rename them to deployment, before a service can have several | Ready | [#87](https://github.com/Laratechs/anvil/issues/87) |
 | A service can have several deployments. Decided yes; the record holds a list and the engine allows one. Open: how deployments are named and how the CLI shows several | Decide | [#100](https://github.com/Laratechs/anvil/issues/100) |
-| The engine and CLI stop assuming an HTTP container on Cloud Run: runtime-neutral status keys instead of `url`, `public` and `console_url`, and the ghcr.io image status retired | Decide | [#101](https://github.com/Laratechs/anvil/issues/101), [#98](https://github.com/Laratechs/anvil/issues/98) |
+| The engine and CLI stop assuming an HTTP container on Cloud Run: runtime-neutral status keys instead of `url`, `public` and `console_url`, and the ghcr.io image status retired | Ready | [#101](https://github.com/Laratechs/anvil/issues/101), [#98](https://github.com/Laratechs/anvil/issues/98) |
 | A service's own cloud is a place its deployments land, not a kind of deployment. Open: the word for where a deployment lands, and the commands | Decide | [#41](https://github.com/Laratechs/anvil/issues/41) |
 | MVP leftovers in the API: the deprecated top-level `description` and `error`, and `?wait=true`: removed, with the `400` that told clients to omit `team` | Done | [#88](https://github.com/Laratechs/anvil/issues/88) |
 | Catalog contract 2 is still read, and the contract that 1.0 freezes isn't chosen | Decide | [#89](https://github.com/Laratechs/anvil/issues/89) |
