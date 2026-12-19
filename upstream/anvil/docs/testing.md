@@ -110,8 +110,8 @@ documentation site:
   is public.
 - Nothing links to an issue or pull request, or cites an issue number in
   parentheses. The issue tracker is private, so readers of the site can't
-  open them. The roadmap is the exception: it links its issues, and the
-  site doesn't publish it.
+  open them. The roadmap names issues by bare number in its table and
+  nowhere else, and says once that the tracker is private.
 
 `make docs-check` builds the documentation site from this checkout, which
 catches a page the site maps that was moved or renamed.
