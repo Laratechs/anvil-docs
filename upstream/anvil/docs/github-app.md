@@ -156,6 +156,7 @@ github {
     id               = "123456"                  # step 3
     private_key_file = "/secrets/github-app.pem" # step 5
     # installation_id = 7654321                  # step 4, optional
+    # client_id = "Iv23li..."                    # when id is the numeric App ID
   }
 }
 ```
@@ -165,8 +166,14 @@ anvil server -config=/etc/anvil/anvil.hcl -data-dir=/var/lib/anvil
 ```
 
 The same values can come from `ANVIL_GITHUB_ORG`, `ANVIL_GITHUB_APP_ID`,
-`ANVIL_GITHUB_APP_PRIVATE_KEY_FILE` and `ANVIL_GITHUB_APP_INSTALLATION_ID`,
-which win over the file.
+`ANVIL_GITHUB_APP_PRIVATE_KEY_FILE`, `ANVIL_GITHUB_APP_INSTALLATION_ID` and
+`ANVIL_GITHUB_APP_CLIENT_ID`, which win over the file.
+
+The client ID is public. The server hands it to the CLI, which uses the
+App's device flow to get a token that proves what GitHub lets the requester
+do on a repository they import ([Proof from GitHub](api.md#proof-from-github)).
+Set `client_id` when `id` is the numeric App ID. When `id` is the client ID,
+Anvil uses it and `client_id` isn't needed.
 
 Don't set `ANVIL_GITHUB_TOKEN`: Anvil has one GitHub identity, and refuses to
 start with both. `GITHUB_TOKEN` and `GITHUB_APP_*` are ignored when an App is

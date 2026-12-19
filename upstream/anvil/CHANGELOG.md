@@ -16,16 +16,31 @@ listed under **Breaking changes**.
 - **Records live in an embedded Raft store.** The server no longer reads
   the records an earlier version kept as files in its data directory, and
   nothing migrates them ([Older
-  releases](docs/releases.md#records-moved-into-an-embedded-store),
-  [#69](https://github.com/Laratechs/anvil/issues/69)).
+  releases](docs/releases.md#records-moved-into-an-embedded-store)).
 - **The API's v0.1.0 leftovers are gone.** A service body no longer has the
   top-level `description` and `error`: read `spec.description` and the
   `Ready` condition under `status`. `?wait=true` no longer makes a write
   wait: every write that has work to do answers `202` with its operation,
   which you follow with `GET /v1/operations/{id}?wait=DURATION`. An error
   body no longer carries `service`. A `team` in a body is refused like any
-  other unknown field, and `?team=` on the list is ignored
-  ([#88](https://github.com/Laratechs/anvil/issues/88)).
+  other unknown field, and `?team=` on the list is ignored.
+- **A moved catalog tag stops the server.** The server records the commit a
+  catalog tag names when it first fetches it. If the tag later names
+  another commit, the server refuses to start, naming both, instead of
+  running the new one; the unreachable-remote fallback doesn't hide it.
+  Pin the commit you want, or remove the tag's entry from
+  `<data_dir>/catalogs/refs.json` to accept the move ([Pin and protect the
+  catalog](docs/server.md#pin-and-protect-the-catalog)).
+
+### Breaking catalog changes
+
+- **An add-on's instance outputs hold no secrets.** Anvil records them in
+  plaintext and writes them into each tenant's Terraform variables, so the
+  contract now forbids a secret there: the instance stores it where the
+  tenant's provider can read it, such as a Secret Manager secret, and
+  outputs its name. Anvil doesn't check. The Laratechs Postgres add-on
+  already follows it: it outputs no secret
+  ([Add-ons](docs/catalog-contract.md#add-ons-contract-3)).
 
 ### Added
 
@@ -36,21 +51,40 @@ listed under **Breaking changes**.
   and how long they took, each Terraform command's duration and result, the
   worker pool's queue and busy workers, API requests by route and status,
   and calls to GitHub and the identity provider by status
-  ([Metrics](docs/server.md#metrics),
-  [#82](https://github.com/Laratechs/anvil/issues/82)).
+  ([Metrics](docs/server.md#metrics)).
 - **`anvil.imported` in the catalog contract.** A definition can tell a
   service made by `anvil service import` from one created from a template,
   so its modules can leave an adopted repository's own files alone. A
   catalog that uses it sets `requires_anvil` to this release
-  ([Importing](docs/catalog-contract.md#importing-an-existing-repository),
-  [#119](https://github.com/Laratechs/anvil/issues/119)).
+  ([Importing](docs/catalog-contract.md#importing-an-existing-repository)).
+
+- **Reserved repositories.** `github.reserved_repositories` (or
+  `ANVIL_GITHUB_RESERVED_REPOSITORIES`) lists the repositories that can
+  never become services, by name or pattern. Creating or importing a
+  service whose name matches one is refused for every role, and the error
+  names the pattern. The default,
+  `anvil*`, covers Anvil, its catalog, docs site and templates, so a
+  service named `anvil-...` can no longer be created
+  ([Configuration reference](docs/server.md#configuration-reference)).
+
+- **Imports can prove GitHub admin.** `POST /v1/import-plans` and an
+  import on `POST /v1/services` accept the requester's GitHub App user
+  token in an `Anvil-GitHub-Token` header. With it, Anvil asks GitHub
+  whether the requester is an admin of the repository, refuses everyone
+  else with the same `403`, and records their GitHub login on the
+  operation as `github_login`. The token is never logged or stored.
+  `GET /v1/auth/config` serves the GitHub App's client ID as
+  `github.client_id` for the CLI's device flow. It comes from the new
+  `github.app.client_id` setting, or from `github.app.id` when that is a
+  client ID. Nothing requires the proof yet
+  ([Proof from GitHub](docs/api.md#proof-from-github)).
 
 ### Fixed
 
 - **The server stops promptly while a client connects.** A connection
   accepted as the server began to stop could hold shutdown open for 5
   seconds; it is now closed at once, like other connections that haven't
-  sent a request ([#118](https://github.com/Laratechs/anvil/issues/118)).
+  sent a request.
 
 ## v0.3.0 (2026-12-06)
 
@@ -63,7 +97,7 @@ listed under **Breaking changes**.
   release or later. Moving a server to it: remove `template` from
   `settings "service" { }` first, or the server stops at start naming it.
   Existing services, all from the Go template, record `go` at their next
-  apply and change nothing (#61).
+  apply and change nothing.
 
 ### Added
 
@@ -74,16 +108,14 @@ listed under **Breaking changes**.
   ([Using the CLI](docs/cli.md#set-up)), and the server as a file per release
   run by systemd ([Install it on a host](docs/server.md#install-it-on-a-host));
   `make dist` builds the same files from a checkout
-  ([Releases and upgrades](docs/releases.md#release-files),
-  [#84](https://github.com/Laratechs/anvil/issues/84)).
+  ([Releases and upgrades](docs/releases.md#release-files)).
 
 - **Guidance for catalog and template authors** ([docs/authoring.md](docs/authoring.md)):
   publish an artifact only when something consumes it and the platform can
   delete it, and say so in the docs. The templates now follow it: a
   service's image goes, with its SBOM and provenance, only to its
   deployment's own image repository, and a service without a deployment
-  publishes nothing. New services no longer get a ghcr.io package
-  ([#95](https://github.com/Laratechs/anvil/issues/95)).
+  publishes nothing. New services no longer get a ghcr.io package.
 
 - **The server can serve https, and the CLI can reach a server with a
   self-signed certificate.** Give the server a certificate and key
@@ -110,8 +142,7 @@ listed under **Breaking changes**.
   many run at once), reports each, and exits non-zero if any failed. This
   loosens migrating bindings "one service at a time". **Migrate, one
   service or all, now refuses a plan that replaces or destroys a stateful
-  resource unless you pass `-allow-replace`**; it only warned before
-  (#46).
+  resource unless you pass `-allow-replace`**; it only warned before.
 - **`anvil service plan NAME` previews what an apply would change.** It
   runs Terraform's plan for the service as the server would apply it now,
   with its catalog, settings and recorded bindings (`-binding=latest` moves
@@ -123,14 +154,14 @@ listed under **Breaking changes**.
   service. Developers and admins may run it. `anvil service migrate` now
   shows the same plan before it asks you to confirm, and warns when it would
   lose data in a stateful resource. `service get` points to it for a service
-  marked outdated (#47).
+  marked outdated.
 - **`anvil service list` and `get` mark a service last applied with another
   catalog revision.** The list has an `OUTDATED` column after `BINDING`
   (`catalog`, or `-`), `service get` gives both revisions, and the API body
   carries `catalog_update` (`applied` and `current`). Any request applies a
   service on the server's catalog, so this shows who a new catalog tag hasn't
   reached yet, and what a repeated `service create` would pick up. Archived
-  services and services never applied aren't marked (#50).
+  services and services never applied aren't marked.
 - **`anvil operation list`** shows the operations that changed services,
   newest first: for one service with `-service=NAME`
   (`GET /v1/services/{name}/operations`), or for every service
@@ -139,8 +170,8 @@ listed under **Breaking changes**.
   `import`, `update`, `restore`, `deploy`, `undeploy`, `migrate`,
   `archive`, `delete`, `attach-addon`, `detach-addon`); earlier ones have
   none. `anvil service get` shows the latest failed operation. Operations
-  of force-deleted services are not listed, and are kept forever until #71
-  ages them out (#8).
+  of force-deleted services are not listed, but they stay in the server's
+  records.
 - **Anvil retries an apply that failed for a transient reason** instead of
   waiting for someone to repeat the request: a rate limit (429), a GitHub or
   GCP 5xx, a network timeout or reset, or a DNS failure. It retries three
@@ -150,7 +181,7 @@ listed under **Breaking changes**.
   `attempt` and `next_attempt_at`, and `anvil service get` shows
   `Retrying`. Other failures fail at once, as before. An admin stops a retry
   with **`anvil operation cancel ID`** (`POST /v1/operations/{id}/cancel`).
-  Add-on instances aren't retried (#81).
+  Add-on instances aren't retried.
 
 - **`anvil service undeploy NAME`** removes a service's deployment and
   keeps the service and its repository (`DELETE
@@ -158,7 +189,7 @@ listed under **Breaking changes**.
   the deployment, with the same warnings: a self-managed deployment's whole
   cloud, and the tenants of its add-ons. It is idempotent. A deployment's
   type is now fixed only while the service has one, so a service can be
-  deployed again, of either type, after an undeploy (#7). The template's CI
+  deployed again, of either type, after an undeploy. The template's CI
   must skip delivery once the deployment's variables are gone: see the
   catalog's release notes.
 
@@ -173,8 +204,7 @@ listed under **Breaking changes**.
   block on its service, an additive part of contract 3: a catalog without it
   can't be imported into, and the Laratechs catalog's block needs this
   release or later. `anvil catalog render -import` renders it. The choice of
-  whether Anvil's CI replaces an existing one waits for team-owned CI (#77)
-  (#10).
+  whether Anvil's CI replaces an existing one waits for team-owned CI.
 
 ## v0.2.0 (2026-11-13)
 
@@ -184,7 +214,7 @@ listed under **Breaking changes**.
   An option may now belong to the service, so `-option` alone creates a
   service with nowhere to run, and a deployment's option without `-deploy`
   (or `-type`, `-deployment`, `-binding`) is refused, naming the
-  deployment. Add `-deploy` (#58).
+  deployment. Add `-deploy`.
 
 - **Roles from the identity provider's groups: viewer, developer, admin.**
   Until now anyone who could reach Anvil could do everything. Now everyone
@@ -197,7 +227,7 @@ listed under **Breaking changes**.
   without it everyone is a viewer. `auth.developer_group` and
   `auth.admin_group` (`ANVIL_AUTH_DEVELOPER_GROUP`,
   `ANVIL_AUTH_ADMIN_GROUP`) name other groups. `anvil whoami` and
-  `GET /v1/whoami` show the role ([Roles](docs/api.md#roles)) (#55).
+  `GET /v1/whoami` show the role ([Roles](docs/api.md#roles)).
 
 - **Anvil no longer takes GitHub tokens: sign in with `anvil login`.** The
   API accepts only access tokens the organization's identity provider
@@ -212,7 +242,7 @@ listed under **Breaking changes**.
   operations and bindings is now the identity provider's login, not a
   GitHub login, and the check that a caller is an active member of the
   GitHub organization is gone: what a caller may do is their role (above). New: `GET /v1/whoami`, which
-  `anvil whoami` now shows (#54).
+  `anvil whoami` now shows.
 
 ### Fixed
 
@@ -224,7 +254,7 @@ listed under **Breaking changes**.
   declares, the next apply clears the warning, and the warning gives the
   command. A value for such an option, and `null` for a name that is
   neither declared nor stored, are still rejected with the valid names
-  ([Options](docs/catalog-contract.md#options)) (#49).
+  ([Options](docs/catalog-contract.md#options)).
 
 ### Added
 
@@ -232,7 +262,7 @@ listed under **Breaking changes**.
   requester's choices make it: options of the service or of the `-cloud`
   deployments, routed by name and checked as the server checks them.
   `deployment.name=value` names the deployment where two rendered ones
-  declare the same option. A catalog can now test its options (#48).
+  declare the same option. A catalog can now test its options.
 
 - **Immutable options.** A catalog may list options that are fixed once
   a service has them with `immutable = [...]` beside `options { }`, on
@@ -242,7 +272,7 @@ listed under **Breaking changes**.
   and answers `409` to another value. A service from before the option
   has the default, which Anvil records at its next apply.
   `GET /v1/catalog` marks them `immutable`, and `anvil catalog show`
-  says `fixed once set` (#60).
+  says `fixed once set`.
 
 - **Option choices.** A catalog may list the values an option accepts
   with `choices = { name = [...] }` beside `options { }`, on the service,
@@ -250,7 +280,7 @@ listed under **Breaking changes**.
   requested, with the list, instead of failing in Terraform; a stored
   value a later catalog no longer lists fails the next apply, naming it.
   `GET /v1/catalog` and `anvil catalog show` list each option's choices.
-  Additive under contract 3 (#59).
+  Additive under contract 3.
 
 - **Service options: the service definition may declare `options { }`.**
   A catalog can now let a requester choose something for the service
@@ -261,7 +291,7 @@ listed under **Breaking changes**.
   deployment's. The service's are stored in `spec.options` and listed by
   `anvil catalog show`. A catalog whose service and one of its deployments
   declare an option of the same name fails to load
-  ([Options](docs/catalog-contract.md#options)) (#58).
+  ([Options](docs/catalog-contract.md#options)).
 
 - **The CLI looks after stored credentials.** Commands running at once take
   turns refreshing an expired token, so the identity provider's refresh
@@ -269,7 +299,7 @@ listed under **Breaking changes**.
   sign-in at the identity provider as well as removing it from the machine.
   A credentials file other users can read is refused, and a sign-in the
   provider has ended is removed
-  ([Signing in](docs/cli.md#signing-in)) (#56).
+  ([Signing in](docs/cli.md#signing-in)).
 
 - **Sign in with Okta: `anvil login`, `anvil whoami`, `anvil logout`.**
   The first step of replacing the GitHub token callers send today. A server
@@ -278,7 +308,7 @@ listed under **Breaking changes**.
   `anvil login` signs in with the OAuth device flow and stores the
   credentials in a file only the user can read
   ([Setting up sign-in with Okta](docs/okta.md),
-  [Signing in](docs/cli.md#signing-in)) (#53).
+  [Signing in](docs/cli.md#signing-in)).
 
 ### Breaking catalog changes
 
@@ -288,7 +318,7 @@ listed under **Breaking changes**.
   ([Add-ons](docs/catalog-contract.md#add-ons-contract-3)). Contract 2
   still loads. The generated root module gains the variable `instance`,
   which a definition can't name, and `addon_<name>` keys in `settings` and
-  `options`, which a deployment can't be named (#42).
+  `options`, which a deployment can't be named.
 
 - **Catalog contract 2 replaces contract 1,** which Anvil no longer
   reads. Where a service runs is declared with
@@ -300,29 +330,28 @@ listed under **Breaking changes**.
   `contract = 2`, rename the blocks keeping their labels, add a `type`
   and rename the reference; generated addresses don't change, so
   existing services re-apply with nothing to change
-  ([Moving from contract 1](docs/catalog-contract.md#moving-from-contract-1))
-  (#37).
+  ([Moving from contract 1](docs/catalog-contract.md#moving-from-contract-1)).
 - A Terraform `provider "<name>"` may be declared by only one definition
   (and once in it). Previously a second declaration silently replaced the
   first's configuration; now the catalog fails to load, naming both files.
-  Declare each provider in one definition (#21).
+  Declare each provider in one definition.
 - A cloud's provider label must match `^[a-z][a-z0-9]{0,19}$`, the pattern
   the API accepts for a provider, so every cloud that loads can be
   requested. Labels such as `my_cloud`, or longer than 20 characters, no
-  longer load (#21).
+  longer load.
 - A definition's `status { }` may only set the keys Anvil declares (a
   service: `repository_url`, `ci_commit`, `image`; a cloud: `provider`,
   `kind`, `id`, `url`, `public`, `console_url`). Any other key used to be
-  ignored; now the catalog fails to load, naming the key (#23).
+  ignored; now the catalog fails to load, naming the key.
 - `lifecycle { archive_targets }` is only for the service. On a cloud it
   used to be accepted and ignored (clouds aren't archived on their own);
-  now the catalog fails to load (#25).
+  now the catalog fails to load.
 - `lifecycle { keep_on_delete }` is renamed `destroy_on_delete`: it lists
   the addresses a force delete destroys (they stay in state for the
   teardown; everything else is forgotten), which the old name said the
   opposite of. Behavior is unchanged. A catalog still using
   `keep_on_delete` fails to load, with an error naming the new attribute;
-  rename it (#24).
+  rename it.
 - A cloud's provider `config` may only use `anvil.*` and `binding.*`, so
   one binding revision always configures the provider the same way. A
   cloud whose provider config reads `settings.*` (or `options.*` or a
@@ -331,7 +360,7 @@ listed under **Breaking changes**.
   config is unchanged. The built-in aws cloud did this: its `region` moved
   from settings to its binding block (see Breaking changes).
 - The built-in gcp and aws clouds declare `binding { }` blocks and read
-  where they land as `binding.*` (#20): the gcp cloud's `project_id`,
+  where they land as `binding.*`: the gcp cloud's `project_id`,
   `region` and `workload_identity_provider`, and all of the aws cloud's
   former settings. Their component inputs read `var.binding.<key>` instead
   of `var.settings.<key>`, with the same values; component names and
@@ -340,12 +369,12 @@ listed under **Breaking changes**.
   gcp cloud keeps `public` as a setting; the aws cloud has no settings.
 - Every generated root module declares `variable "binding"`, and
   `terraform.tfvars.json` carries a `binding` object (each binding-needing
-  cloud's binding by definition key). It changes no resource (#17).
+  cloud's binding by definition key). It changes no resource.
 - Each element of `children.cloud` (the generated `local.children_cloud`)
   has a `binding` attribute next to `provider` and `exports`: the binding
   revision the cloud uses, as `{ name, revision }`, or `null` for a cloud
   whose definition takes no binding. A service definition that only reads
-  `exports` is unaffected, and it changes no resource (#18).
+  `exports` is unaffected, and it changes no resource.
 
 ### Breaking changes
 
@@ -354,7 +383,7 @@ listed under **Breaking changes**.
   `anvil service create -deploy NAME`; `-type` chooses the type, and
   `-deployment=<name>` a deployment by name on a server that offers
   several of a type. `anvil cloud get` has no replacement:
-  `anvil service get` shows the deployment (#38).
+  `anvil service get` shows the deployment.
 - **A service has one deployment.** A request for a second, or for
   another type, is a `409`. Services that already have two keep them.
 - **API:** `POST /v1/services/{name}/deployment` replaces
@@ -363,8 +392,8 @@ listed under **Breaking changes**.
   `deployment` where it took `cloud`. `GET
   /v1/services/{name}/clouds/{provider}` and the deprecated
   `POST /v1/services/{name}/projects` are removed. Field errors name
-  `deployment` where they named `cloud` (#38).
-- Anvil no longer builds a catalog in (#11). Its content moved, with its
+  `deployment` where they named `cloud`.
+- Anvil no longer builds a catalog in. Its content moved, with its
   history, to [Laratechs/anvil-catalog](https://github.com/Laratechs/anvil-catalog);
   tag `v0.1.0` is the catalog this release used to build in, unchanged.
   `catalog { source }` (`ANVIL_CATALOG`) is now required, and the server
@@ -390,8 +419,8 @@ listed under **Breaking changes**.
   Anvil's CI runs it against the catalog tag servers run, and nightly
   against the catalog's `main`. `ANVIL_TEST_CATALOG` and
   `TestCatalogAppliesWithMocks` are gone.
-- Where the built-in clouds land is a cloud binding now, not settings
-  (#20). A cloud is offered only while a valid binding for its provider
+- Where the built-in clouds land is a cloud binding now, not settings.
+  A cloud is offered only while a valid binding for its provider
   exists, and its definition has no `enabled_when` any more:
 
   | Cloud | Binding (required in bold) | Settings |
@@ -400,12 +429,12 @@ listed under **Breaking changes**.
   | aws | **`email_template`**, `parent_id` (`""`), `portal_url`, `region` (`us-east-1`) | none |
 
   To upgrade, start the server with your settings unchanged: it migrates
-  existing clouds onto a binding made from them (#19, below), then warns
+  existing clouds onto a binding made from them (see below), then warns
   asking you to remove them from `settings "cloud_gcp"` /
   `settings "cloud_aws"`. With no existing clouds of a provider it makes
   no binding; the warning then gives the exact `anvil binding create`
   command, values included, and the cloud isn't offered until a binding
-  exists. An aws binding made with only `region` (since #17)
+  exists. An aws binding made with only `region`
   becomes invalid, as `email_template` is required: add it with
   `anvil binding update -set email_template=... NAME`. With the same
   values, existing services re-apply with no Terraform changes.
@@ -420,7 +449,7 @@ listed under **Breaking changes**.
   binding is created through it), ignores the value and logs a warning
   with the file and line asking to remove it, and, while no valid binding
   for the provider exists, the `anvil binding create` command holding the
-  values (#20, #19).
+  values.
 - The MVP's settings variables are removed. The server refuses to start
   while one is set, naming its replacement, so no value is silently lost.
   Set each in the configuration file's `settings` block (or
@@ -453,7 +482,7 @@ listed under **Breaking changes**.
   whose definition has no `destroy_on_delete` (the AWS account). A
   service archived by an earlier release is torn down the next time it is
   re-applied (archiving it again after an upgrade); one with an AWS
-  account keeps it, with a warning (#26).
+  account keeps it, with a warning.
 
 ### What's in it
 
@@ -467,7 +496,7 @@ listed under **Breaking changes**.
   `POST`/`DELETE /v1/services/{name}/addons/{addon}` and `GET /v1/addons`;
   operations have a new step, `waiting`, while an instance is created.
   `anvil catalog render` takes `-addon`, `-instance-outputs` and
-  `-instance` (#42).
+  `-instance`.
 - **Self-managed GCP projects.** Catalog v0.3.0 has `gcpproject`:
   `anvil service deploy -type=self-managed NAME` gives a service a GCP
   project of its own, in the folder a `gcpproject` binding names, with an
@@ -475,14 +504,13 @@ listed under **Breaking changes**.
   template's new `push` job publishes each merge's image there. Delivery
   is the team's: nothing deploys it
   ([Self-managed projects](docs/gcp-setup.md#self-managed-projects)).
-  Examples and CI now pin catalog `v0.3.0`, which needs this release
-  (#41).
+  Examples and CI now pin catalog `v0.3.0`, which needs this release.
 - **Deleting a service's own cloud.** `anvil service delete -force`
   deletes a self-managed deployment's cloud with everything in it, and
   says so before asking for the service name. Archiving such a service
   is refused, as an archive would delete the cloud and a restore couldn't
   bring its contents back. Service bodies give each deployment's `type`
-  in `status.clouds` (#41).
+  in `status.clouds`.
 - **`anvil service migrate NAME`** moves a service's deployment to the
   latest revision of its binding and applies it, which is how a change
   to where deployments land reaches a running service. It names the
@@ -491,7 +519,7 @@ listed under **Breaking changes**.
   marks services behind their binding, `anvil service get` says so too,
   and service bodies list them under `binding_updates`
   (`POST /v1/services/{name}/migrate`). Ordinary requests still never
-  move a deployment (#39, #40).
+  move a deployment.
 - **Deployments.** Where a service runs is its deployment, which is
   platform-managed (on the shared infrastructure the platform team runs)
   or self-managed (a cloud of the service's own). `anvil service deploy`
@@ -499,7 +527,7 @@ listed under **Breaking changes**.
   otherwise, and `anvil service create -deploy` does it at creation. A
   service has one deployment and its type can't change; a service
   without one can get either later. `anvil service get` shows the
-  deployment's options and binding (#36, #37, #38).
+  deployment's options and binding.
 - The documentation is published at
   <https://laratechs.github.io/anvil-docs/>, from this repository's docs
   which every push to `main` that changes docs updates (the
@@ -515,8 +543,8 @@ listed under **Breaking changes**.
   every change's docs.
 - The catalog contract v1 is published as
   [docs/catalog-contract.md](docs/catalog-contract.md): what a catalog
-  may declare and rely on, as implemented, and its known limitations
-  (#34). `CONTEXT.md` defines a cloud binding (where a provider's clouds
+  may declare and rely on, as implemented, and its known limitations.
+  `CONTEXT.md` defines a cloud binding (where a provider's clouds
   land) and narrows a setting to how something is deployed, and
   `anvil binding` help no longer describes a binding in GCP terms, nor
   the deprecated `anvil project create -cloud` help a provider as
@@ -525,7 +553,7 @@ listed under **Breaking changes**.
   each cloud definition with a `binding { }` block, clouds that record no
   binding get one made from the values the block declares in the server's
   settings for that definition (`settings "cloud_gcp"` as configured,
-  though the catalog otherwise ignores them since #20): the
+  though the catalog otherwise ignores them now that clouds read bindings): the
   binding named after the provider (`gcp`) at revision 1, or the revision
   of it that already says the same. Recording it is not a new generation,
   queues nothing and changes no Terraform. Settings that say how a cloud is
@@ -535,7 +563,7 @@ listed under **Breaking changes**.
   something else, the server starts, warns naming each unbound cloud and
   why, and their applies, archives and force deletes fail with an error
   saying to fix the settings and restart; such clouds no longer render
-  with the provider's only valid binding, as #18 had them do (#19).
+  with the provider's only valid binding.
 - A cloud references a binding revision. A new cloud whose definition
   takes a binding records the binding it lands with and that binding's
   current revision: `anvil cloud create -binding NAME` (and
@@ -549,7 +577,7 @@ listed under **Breaking changes**.
   its binding (naming another is a `409`); force delete releases it, so
   the binding can then be deleted. Clouds created before this release
   record none and keep rendering with the provider's only valid binding
-  until they are migrated (#19) (#18).
+  until the migration described above gives them one.
 - Cloud definitions declare what a binding for their provider carries in a
   `binding { }` block (Terraform type constraints with `optional()`
   defaults, like settings and options), and read it as `binding.<x>`, with
@@ -570,15 +598,15 @@ listed under **Breaking changes**.
   with its root-module `address`, and its `cloud` provider for a cloud's),
   and `anvil catalog show -json` under each definition's `stateful`. The
   built-in gcp cloud marks its image repository. This changes no
-  Terraform, so existing services plan no changes (#27).
+  Terraform, so existing services plan no changes.
 - `catalog.hcl` takes two optional version constraints, checked when the
   catalog loads: `requires_anvil` (against Anvil's release; development
   builds aren't checked) and `terraform_version` (against the server's
   Terraform, and added to the generated root module's `required_version`
   beside Anvil's `>= 1.6`). The server refuses to start, naming the
   constraint and the actual version, when one isn't met.
-- Concurrent requests no longer fail with "Failed to load plugin schemas"
-  (#35). A new service's first `terraform init` reused the cached provider
+- Concurrent requests no longer fail with "Failed to load plugin schemas".
+  A new service's first `terraform init` reused the cached provider
   only after downloading it again and rewriting the cached binary in
   place, which broke it for any service applying at that moment. The
   server now sets `TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true`

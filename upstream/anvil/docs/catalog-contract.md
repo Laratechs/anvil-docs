@@ -676,9 +676,13 @@ addon "postgres" {
   name for days), `settings`, `binding` (the binding of the deployment it
   lands on: every listed deployment must declare each attribute it uses)
   and `component`. Its provider configurations may use only `anvil` and
-  `binding`. Outputs are recorded on the instance and are not shown in the
-  API, but don't put secrets in them: store a secret where the tenant's
-  provider can read it, and output its name.
+  `binding`. **Outputs hold no secrets.** Anvil records them on the
+  instance in plaintext, in its data directory and its backups, and writes
+  them into each tenant's `terraform.tfvars.json`; they are not shown in
+  the API. A tenant reads a secret by reference at apply time: the
+  instance stores it where the tenant's provider can read it (a Secret
+  Manager secret, for instance) and outputs its name. Anvil doesn't check
+  what an output holds.
 - **`tenant`** holds `provider` and `component` blocks and `exports`. It
   may use `anvil` (the service), `settings`, `options`, `instance.<output>`
   and `component`. Its provider configurations may use only `anvil` and
@@ -696,7 +700,8 @@ addon "postgres" {
 - The instance's root module is in the server's data directory under
   `instances/<name>`, with the backend prefix beside the services' (the
   default `anvil/services` gives `anvil/instances/<name>`). Its outputs are
-  the root output `instance`, marked sensitive.
+  the root output `instance`, marked sensitive, which keeps them out of
+  Terraform's logs but not out of Anvil's records.
 - A tenant renders in the service's root module as
   `module.addon_<name>_<component>`, with the instance's outputs as
   `var.instance.addon_<name>`. A service waits, without failing, until

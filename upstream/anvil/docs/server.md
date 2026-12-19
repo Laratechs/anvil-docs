@@ -320,6 +320,31 @@ to a tag or commit (`git::https://github.com/<org>/<catalog>.git?ref=v1.0.0`).
 Anvil fetches a Git source as its own GitHub identity, so a private catalog
 repository works when the GitHub App can read it.
 
+### Pin and protect the catalog
+
+The catalog is code the server runs with every credential it holds:
+Terraform gets the GitHub App's token and the cloud credentials. Whoever can
+change what the source names chooses that code, so:
+
+- **Pin a commit for a deployed server**
+  (`?ref=<the full 40-character commit>`). A commit can't move; a tag can.
+  Read the change between the old and new commit before you pin a new one.
+- **Protect the tags** of the catalog repository and of the template
+  repositories its definitions read from, with a tag ruleset (Settings →
+  Rules → Rulesets → New ruleset → New tag ruleset) that targets every tag
+  and turns on *Restrict updates* and *Restrict deletions*. Protect the
+  default branch too, so what a new tag names has been reviewed. Without
+  rulesets, anyone who can push to the repository can move a tag, and an
+  organization's base permission is often write.
+
+The server records the commit each tag names the first time it fetches it,
+in `<data_dir>/catalogs/refs.json`. If a tag later names a different commit,
+the server refuses to start, naming the tag, both commits and the record.
+Check what changed between the two commits, then either pin the commit you
+want to run, or remove the tag's entry from `refs.json` to accept the new
+commit, which is then recorded in its place. A branch, which only
+`catalog.allow_branch` permits, is expected to move and isn't checked.
+
 A catalog can name the versions it works with in its `catalog.hcl`, as
 Terraform version constraints:
 
@@ -418,9 +443,11 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | `retry_backoff` | `ANVIL_RETRY_BACKOFF` | | `1m,4m,16m` | The waits before each retry of an apply that failed for a [transient reason](how-it-works.md#retrying-transient-failures), as comma-separated durations such as `1s,2s,3s`: their number is the number of retries. `0` or `none` turns retries off |
 | `operations.retention` | `ANVIL_OPERATION_RETENTION` | | `2160h` | How long a finished operation is kept, as a duration such as `720h` (90 days is `2160h`). Older finished operations are removed by a sweep at startup and then hourly, except the one a stored service shows as its last operation; unfinished operations are never removed. `0` keeps operations forever. Negative values and values that are not durations stop the server at startup. Expired idempotency keys are removed in the same sweep. A removed operation is a `404` from `GET /v1/operations/{id}` |
 | `github.organization` | `ANVIL_GITHUB_ORG` | | `Laratechs` | Organization |
+| `github.reserved_repositories` | `ANVIL_GITHUB_RESERVED_REPOSITORIES` (comma-separated) | | `["anvil*"]` | Repositories in the organization that can never become services. Each entry is a repository name or a pattern with `*` and `?`, as in a shell, and case is ignored. Creating or importing a service whose name matches an entry is refused for every role, and the error names the entry. A list you set replaces the default, which covers Anvil, its catalog, docs site and templates, so keep `anvil*` in yours. An empty list (`[]`, or `none` in the variable) reserves nothing, and the server warns at startup. An existing service keeps working if an entry added later matches its name |
 | `github.app.id` | `ANVIL_GITHUB_APP_ID` | | | ID or client ID of the [GitHub App](github-app.md) that is Anvil's GitHub identity. Preferred for any deployed server |
 | `github.app.private_key_file` | `ANVIL_GITHUB_APP_PRIVATE_KEY_FILE` | | | Path to the App's private key (`.pem`) |
 | `github.app.installation_id` | `ANVIL_GITHUB_APP_INSTALLATION_ID` | | the App's installation on the organization | Pins the installation |
+| `github.app.client_id` | `ANVIL_GITHUB_APP_CLIENT_ID` | | `github.app.id`, when that is a client ID | The App's client ID (`Iv...`), served in `GET /v1/auth/config` for the CLI's GitHub device flow ([Proof from GitHub](api.md#proof-from-github)). Not a secret. Set it when `github.app.id` is the numeric App ID |
 | *(environment only)* | `ANVIL_GITHUB_TOKEN` | | `$GITHUB_TOKEN`, else `gh auth token` | Without an App, a token Anvil acts as instead (development). Not allowed together with an App |
 | `auth.issuer` | `ANVIL_OIDC_ISSUER` | | *(required)* | Issuer URI of the Okta authorization server engineers sign in to ([Setting up sign-in with Okta](okta.md)). Not its metadata URL. Needs `auth.client_id` |
 | `auth.client_id` | `ANVIL_OIDC_CLIENT_ID` | | *(required)* | Client ID of the CLI's native application at the issuer. Not a secret. The server accepts only access tokens issued to this client |

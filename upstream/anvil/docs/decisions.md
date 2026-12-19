@@ -73,8 +73,7 @@ of them rather than a wrapper around them.
   to its own deployment's image repository, which Anvil removes with the
   deployment; a service without a deployment publishes nothing. There is no
   shared registry: nothing pulled from one, and nothing could delete its
-  packages ([#95](https://github.com/Laratechs/anvil/issues/95),
-  [Publish only what something consumes](authoring.md#publish-only-what-something-consumes)).
+  packages ([Publish only what something consumes](authoring.md#publish-only-what-something-consumes)).
   Images are tagged `0.1.<run>` and `sha-<commit>`, and carry a BuildKit
   SBOM and provenance record. Signed GitHub artifact attestations are left
   out because private repositories need GitHub Enterprise Cloud for them.
@@ -152,8 +151,7 @@ of them rather than a wrapper around them.
   directory, and leases are held in memory, so run one `anvil server` with the
   data directory on a persistent volume. Terraform's state lock still guards
   against two servers applying at once. Clustering, with separate API and
-  worker roles, would remove this limit; it is tracked in
-  [#62](https://github.com/Laratechs/anvil/issues/62).
+  worker roles, would remove this limit. It is planned for after 1.0.
 - **Only transient failures are retried.** Anvil retries an apply that failed
   for a reason it can tell is temporary: a rate limit (HTTP 429), a GitHub or
   GCP server error (5xx), a network timeout or reset, or a DNS failure. It

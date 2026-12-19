@@ -32,6 +32,12 @@ metrics {
 github {
   organization = "Laratechs" # ANVIL_GITHUB_ORG
 
+  # Repositories that can never become services. Creating or importing one
+  # is refused. Each entry is a name or a pattern with * and ?. A list here
+  # replaces the default, ["anvil*"], which covers Anvil, its catalog, docs
+  # site and templates.
+  reserved_repositories = ["anvil*"] # ANVIL_GITHUB_RESERVED_REPOSITORIES, comma-separated
+
   # Anvil's GitHub identity (docs/github-app.md). Without this block, Anvil
   # acts as ANVIL_GITHUB_TOKEN, else GITHUB_TOKEN, else "gh auth token".
   app {

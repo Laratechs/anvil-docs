@@ -108,6 +108,10 @@ documentation site:
   at a heading in it.
 - Nothing names an internal host, address or project. The published site
   is public.
+- Nothing links to an issue or pull request, or cites an issue number in
+  parentheses. The issue tracker is private, so readers of the site can't
+  open them. The roadmap is the exception: it links its issues, and the
+  site doesn't publish it.
 
 `make docs-check` builds the documentation site from this checkout, which
 catches a page the site maps that was moved or renamed.

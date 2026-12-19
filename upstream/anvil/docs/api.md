@@ -8,7 +8,9 @@ takes is one of these requests.
 - **Authentication.** All `/v1` routes except `/v1/auth/config` take
   `Authorization: Bearer <access token>`: the token `anvil login` obtains
   from the organization's identity provider ([Sign-in](#sign-in)). Anvil
-  accepts only tokens minted for it; it doesn't take GitHub tokens. Every
+  accepts only tokens minted for it as the bearer token. An import may also
+  carry the requester's GitHub token in a separate header, to prove what
+  GitHub lets them do ([Proof from GitHub](#proof-from-github)). Every
   response carries an `Anvil-Version` header.
 - **Desired state.** A write describes the state you want, so repeating it is
   safe. It answers `200` when nothing changes, or `202` with a queued
@@ -24,8 +26,10 @@ takes is one of these requests.
   - `401`: no access token, or one Anvil doesn't accept (expired, or not
     issued for Anvil), with a `WWW-Authenticate: Bearer` header. The reason
     is in the server's log, not the response;
-  - `403`: the caller's [role](#roles) doesn't allow it. The message names
-    the group whose members may;
+  - `403`: the caller's [role](#roles) doesn't allow it, and the message
+    names the group whose members may. An import also gets `403` when
+    GitHub doesn't let the caller import the repository
+    ([Proof from GitHub](#proof-from-github));
   - `404`: no such service;
   - `409`: the service's lifecycle doesn't allow it, the name is an
     unmanaged repository, or `options` changes an immutable option
@@ -39,7 +43,7 @@ takes is one of these requests.
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `POST /v1/services` | `{"name","description"?,"type"?,"deployment"?,"options"?,"binding"?,"import"?}` | `200` service if unchanged, `202` operation queued |
-| `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `409` if there is no such repository or the name is already a service, `502` if Terraform couldn't plan |
+| `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `403` if the requester's GitHub token doesn't make them an admin of the repository, `409` if there is no such repository or the name is already a service, `502` if Terraform couldn't plan |
 | `GET /v1/services` | | `200` `{"services": [...]}` |
 | `GET /v1/services/{name}` | | `200` service, with an `ETag` |
 | `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued |
@@ -74,6 +78,29 @@ repository that would change (`resource`, `setting`, `from`, `to`, as JSON),
 `overwrites` the existing files Anvil's managed files would replace, and
 `adds` the managed files the repository lacks. A caller shows it before it
 confirms. A service made by import has `spec.imported`.
+
+#### Proof from GitHub
+
+An import plan and an import can carry the requester's GitHub token in an
+`Anvil-GitHub-Token` header. The token must be a GitHub App user token
+(`ghu_...`) from the device flow of Anvil's GitHub App, whose `client_id` is
+in [`GET /v1/auth/config`](#sign-in). Anvil uses it to ask GitHub, as the
+requester, what they may do on the repository, and goes on only if they are
+an admin of it. Organization owners are admins of every repository. The
+operation records their GitHub login as `github_login`, beside
+`requested_by`.
+
+Everyone else gets `403` with the same message, "you need admin on
+Laratechs/NAME on GitHub to import it", followed by their GitHub login and
+what to do next. The message is the same whether they have write, read or
+no access, and whether or not the repository exists, so it reveals nothing
+about a private repository. A personal access token, the GitHub CLI's
+token, or a token GitHub refuses also gets `403`. Sending the header on a
+create that isn't an import gets `400`.
+
+Anvil sends the token only to GitHub, for that one request, and doesn't
+log, store or forward it. The proof isn't required yet, so a request
+without the header is handled as before.
 
 ### Deployments
 
@@ -310,9 +337,13 @@ deployment without a binding block takes no binding.
 ## Sign-in
 
 `GET /v1/auth/config` takes no token and answers `200` with
-`{"issuer","client_id","audience","scopes"}`: the issuer the server trusts
-and the CLI's client there, which is what `anvil login` needs in order to
-sign in ([Setting up sign-in with Okta](okta.md)).
+`{"issuer","client_id","audience","scopes","github"?}`: the issuer the server
+trusts and the CLI's client there, which is what `anvil login` needs in order
+to sign in ([Setting up sign-in with Okta](okta.md)). `github.client_id` is
+the public client ID of Anvil's GitHub App, for the device flow that gets the
+token an import proves itself with ([Proof from GitHub](#proof-from-github)).
+It is absent when the server has no App client ID
+([`github.app.client_id`](server.md#configuration-reference)).
 
 `GET /v1/whoami` answers `200` with `{"subject","groups","role"}`: who the
 server takes the caller to be, from the access token, and the role their
