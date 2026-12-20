@@ -125,7 +125,9 @@ anvil service create orders            # a repository and CI
 anvil service create -deploy orders    # also somewhere to run, on the platform
 ```
 
-`-deploy` waits for the service's CI to deploy it, then prints the URL. Repeat
+`-deploy` waits for the service's CI to deploy it, then prints the URL. A
+deployment reached at an address instead of a URL, such as a game server's
+`34.1.2.3:25565`, doesn't wait for CI: the command prints the address. Repeat
 a command whenever you like: it changes only what differs from what you asked
 for, and retries from where it stopped if the last attempt failed.
 
@@ -210,6 +212,28 @@ service name. Afterwards the service has no deployment and can be deployed
 again, of either type. A service with no deployment is left as it is, and
 repeating the command after a failure retries it.
 
+## Stop and start a deployment
+
+```
+anvil service stop survival     # turns compute off, keeps its disk, address and identities
+anvil service start survival    # turns it back on, with the same data and address
+```
+
+Stopping turns a deployment's compute off to save cost, and keeps
+everything else. Only a deployment whose catalog definition supports it can
+stop, and `anvil catalog show` says `can stop yes` for those. Anvil refuses,
+saying why, for a service with no deployment, a deployment that can't stop,
+and an archived service. `anvil service get` and `anvil service list` show
+the deployment as stopped once the stop has been applied.
+
+A stopped deployment stays stopped through `anvil service deploy` with new
+options, `anvil service plan` and `anvil service migrate`. Undeploying is
+the destructive action: it removes a stopped deployment as it removes a
+running one, and a later deploy starts running. Stopping a stopped
+deployment, or starting a running one, changes nothing, and repeating the
+command after a failure retries it. Restoring an archived service brings its
+deployment back stopped if it was stopped.
+
 ## Add a database
 
 An **add-on** is extra infrastructure on a platform-managed deployment, such
@@ -231,11 +255,15 @@ the service with `-force`, which names the data that goes.
 
 ```
 anvil service list
-anvil service get orders       # the service, its deployment, options and binding
+anvil service get orders       # the service, its deployment, its URL or address, options and binding
 anvil operation get <id>       # one change: who asked, its state, and its error
 anvil version                  # client and server versions
 anvil catalog show             # what the server's catalog offers
 ```
+
+The ADDRESS column of `anvil service list` shows where each service is
+reached: its URL, or an address that isn't one. A stopped deployment shows
+`(stopped)` after its name in the DEPLOYMENT column.
 
 The OUTDATED column of `anvil service list` says what a service's next apply
 would pick up that it hasn't had yet: `catalog` means it was last applied with
@@ -305,7 +333,7 @@ anvil operation list -kind=archive -json
 
 Every change to a service is an operation, kept as its change log. The list
 shows each one's ID, kind (`create`, `import`, `update`, `restore`, `deploy`,
-`undeploy`, `migrate`, `archive`, `delete`, `attach-addon`,
+`undeploy`, `stop`, `start`, `migrate`, `archive`, `delete`, `attach-addon`,
 `detach-addon` or `plan`), service, state, who asked, when, and the first line of its
 error. It shows the 20 newest; `-limit` shows more. A finished operation is
 kept for 90 days by default (`operations.retention` in

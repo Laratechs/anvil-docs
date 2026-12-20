@@ -203,6 +203,18 @@ force delete still destroys the deployment. A deployment with no
 `destroy_on_delete` can't be undeployed. An archived service can't be
 undeployed: restore it first.
 
+**Stop and start** (`anvil service stop` and `start`, `POST
+/v1/services/{name}/stop` and `/start`) set the service's `spec.stopped`
+and apply the service as any change does: the deployment's definition reads
+it as `anvil.stopped` and turns only its compute off, keeping its disk,
+address and identities. The deployment's entry in `status.clouds` gets
+`stopped` from the apply that succeeded, so a failed stop leaves it as it
+was and repeating the request retries. Every later apply (a deploy with new
+options, a plan, a migrate, a restore) renders `spec.stopped` as it is, so
+a stopped deployment stays stopped. An undeploy clears it. Anvil refuses a
+stop or start for a service with no deployment, one whose definition
+doesn't refer to `anvil.stopped`, and an archived service.
+
 **Force delete** runs these steps:
 
 1. It tries to delete the service's ghcr.io image. The GitHub provider has no

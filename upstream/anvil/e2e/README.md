@@ -96,9 +96,11 @@ Scenarios run against one of two catalogs:
 - **The engine catalog**, [`testdata/catalog`](testdata/catalog), for scenarios
   that test Anvil itself (bindings, migrations, catalog loading, options, force
   delete) whatever catalog is deployed. Its service (whose `flavor` option shows as the tag of `status.image`), its `e2eslot` and
-  `e2eplatform` deployments and its `e2edb` add-on are each one
+  `e2eplatform` deployments and its `e2edb` add-on are each made of
   `terraform_data`, so they download nothing and create nothing on GitHub or in
-  a cloud account. Its servers ignore `ANVIL_SETTINGS` and `ANVIL_CONFIG`, which
+  a cloud account. `e2eplatform` can stop (contract 4). Its status `kind`
+  ends in the state of its compute, `running` or `stopped`, and it reports
+  an `address` instead of a URL. Its servers ignore `ANVIL_SETTINGS` and `ANVIL_CONFIG`, which
   configure a real catalog.
 
 ## Scenarios
@@ -115,6 +117,7 @@ with `ANVIL_E2E_URL`.
 | `TestForceDeleteAfterFailedCreate` | Engine, own server | A create that fails before Terraform writes any state leaves the service `failed`, and force delete still removes the record. Also proves an HCL configuration file's settings reach Terraform, and that an undeclared attribute stops the server naming the file, line and attribute |
 | `TestReservedNames` | Engine, own server | Reserved repositories can never become services. With `github.reserved_repositories` set to `anvil*` and a second pattern in an HCL file, an admin's create of a name that matches either one is refused with exit 1, naming the pattern, and so is an import of `anvil-catalog`. Neither records a service, and a name no pattern matches is created as usual |
 | `TestServiceDeploy` | Engine, own server | A deployment's type is fixed while deployed: `service deploy` defaults to platform-managed, then refuses another type or a second deployment. `service undeploy` removes it and keeps the service, repeating changes nothing, and the service can then be deployed self-managed, with undeploy warning about the cloud it deletes. A self-managed service can't be archived, and its force delete names and warns about its own cloud |
+| `TestServiceStopStart` | Engine, own server | Stopping and starting a deployment. `catalog show` says e2eplatform can stop and e2eslot can't. A deployment reached at an address shows it on `create -deploy`. `service stop` applies `anvil.stopped`, `service get` and `service list` show the deployment stopped with the same slot and address, and `service start` brings it back running. Repeating either changes nothing. A service with no deployment and one on e2eslot (named by its title) are refused with exit 1. Undeploying a stopped deployment clears it, so the next deploy runs |
 | `TestServiceOptions` | Engine, own server | Service options: `service create -option` sets an option of the service with no deployment and the value reaches Terraform, one request sets the service's and the deployment's, a deployment's option without a deployment and `service deploy` with a service option are refused, and `null` returns to the default. `catalog show` lists the service's options and their choices, and a value outside the choices is refused with them |
 | `TestImmutableOption` | Engine, own servers | An immutable option keeps the value the service was created with, the default included, after a server with a new default takes over; another value or `null` is refused naming the stored value, and the same value changes nothing. `catalog show` marks it `fixed once set` |
 | `TestTransientRetry` | Engine, own server | Anvil retries only failures it can tell are transient: with `ANVIL_RETRY_BACKOFF=2s,2s,2s`, a cloud that fails once with a `googleapi: Error 503` shows `Retrying` in `service get` and is listed by `operation list -state=retrying`, then its operation succeeds on attempt 2 with no second request. A cloud that always fails with a `googleapi: Error 400` fails at once on attempt 1, and `operation cancel` on that finished operation is refused |

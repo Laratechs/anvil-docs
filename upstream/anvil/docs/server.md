@@ -209,7 +209,7 @@ start.
 | `anvil_build_info` | gauge | `version` | Always 1; `version` is the server's release |
 
 `kind` is an operation's kind: `create`, `import`, `update`, `restore`,
-`deploy`, `undeploy`, `migrate`, `archive`, `delete`, `attach-addon`,
+`deploy`, `undeploy`, `stop`, `start`, `migrate`, `archive`, `delete`, `attach-addon`,
 `detach-addon` or `plan`, or `unknown` for one recorded before operations had
 kinds. The Prometheus client's own `go_*` and `process_*` metrics are served
 too.

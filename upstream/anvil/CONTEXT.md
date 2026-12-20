@@ -12,6 +12,10 @@ _Avoid_: App, project, owned service
 Where a service runs, if anywhere. It is either **platform-managed**, on the platform, or **self-managed**, in the service's own cloud. A service has at most one, and its type can't change while it is deployed. A service without one, including one that was undeployed, can get either.
 _Avoid_: Environment, cloud (for a platform-managed deployment)
 
+**Stopped**:
+A deployment whose compute is off, as asked with `anvil service stop`. Stopping keeps everything except the compute: its disk, its static address and its identities, so starting it again brings back the same data at the same address. Only a deployment whose catalog definition supports it can stop. **Undeploying** is the destructive action: it deletes the deployment's resources, data included, whether it is stopped or running.
+_Avoid_: Paused, suspended, scaled to zero, "delete" for a stop
+
 **Platform**:
 The shared infrastructure the platform team runs for platform-managed deployments, such as the organization's shared GCP project, where each service gets a Cloud Run service with its image repository and identities.
 _Avoid_: Environment, shared project

@@ -5,9 +5,12 @@ catalog contract is the only interface between the Anvil engine and a catalog:
 what a catalog may declare, and what it may rely on Anvil to do with it. This
 document is the reference for catalog authors.
 
-This document describes contract 3, which adds [add-ons](#add-ons-contract-3)
-to contract 2. Anvil reads both, and a contract 2 catalog is a contract 3
-catalog without add-ons. The contract is provisional until Anvil 1.0: it may
+This document describes contract 4, which adds
+[deployments that stop](#stopping-a-deployment-contract-4) and the
+`address` status key to contract 3, which added
+[add-ons](#add-ons-contract-3) to contract 2. Anvil reads all three: a
+contract 2 catalog is a contract 3 catalog without add-ons, and a contract 3
+catalog is a contract 4 catalog without `anvil.stopped` or `address`. The contract is provisional until Anvil 1.0: it may
 still break during v0.x, and every break is listed under **Breaking catalog
 changes** in the [changelog](../CHANGELOG.md).
 
@@ -71,7 +74,8 @@ deleted. To check a catalog as you write it, render it without a server with
 | Report what was built | [Status](#status) |
 | Control what survives an archive or delete | [Exports, archive and delete](#exports-archive-and-delete) |
 | Offer a database or other shared infrastructure | [Add-ons](#add-ons-contract-3) |
-| Move a catalog to a newer contract | [Moving to contract 3](#moving-to-contract-3), [Moving from contract 1](#moving-from-contract-1) |
+| Let a deployment stop and start, keeping its data | [Stopping a deployment](#stopping-a-deployment-contract-4) |
+| Move a catalog to a newer contract | [Moving to contract 4](#moving-to-contract-4), [Moving to contract 3](#moving-to-contract-3), [Moving from contract 1](#moving-from-contract-1) |
 | Decide what a template's CI publishes, and where | [Guidance for catalog and template authors](authoring.md) |
 
 **Deployments and clouds.** A catalog declares where a service runs with
@@ -108,14 +112,14 @@ naming the constraint and the actual version.
 ```hcl
 # catalog.hcl, at the catalog root
 catalog {
-  contract          = 3
+  contract          = 4
   requires_anvil    = ">= 0.1, < 0.2" # optional
   terraform_version = ">= 1.9"        # optional
 }
 ```
 
 - **`contract`** (required): Anvil supports a range of versions, today
-  2 to 3. A version outside the range is a load error that names the
+  2 to 4. A version outside the range is a load error that names the
   supported range.
 - **`requires_anvil`**: a version constraint checked against Anvil's
   release version. Anvil tags releases `vMAJOR.MINOR.PATCH` from v0.1.0;
@@ -246,6 +250,7 @@ is a load error.
 | `anvil.lifecycle` | both | `"active"` or `"archived"` | `var.anvil.lifecycle` |
 | `anvil.org` | both | The GitHub organization Anvil serves | `var.anvil.org` |
 | `anvil.imported` | both | `true` for a service made by `anvil service import`, for its whole life; `false` otherwise, and for an add-on's instance | `var.anvil.imported` |
+| `anvil.stopped` | deployment (contract 4) | `true` while the service's deployment is stopped (`anvil service stop`), `false` otherwise. Referring to it is what makes a deployment one that can stop: see [Stopping a deployment](#stopping-a-deployment-contract-4) | `var.anvil.stopped` |
 | `settings.<x>` | both | This definition's settings, defaults applied | `var.settings.<key>.<x>` |
 | `binding.name` | deployment with a `binding { }` block | The name of the binding this deployment uses | `var.binding.<key>.name` |
 | `binding.<x>` | deployment with a `binding { }` block | A value of the binding revision this deployment uses, defaults applied; `<x>` must be declared in the block | `var.binding.<key>.<x>` |
@@ -459,12 +464,15 @@ was after a failed one.
 | `kind` | string | Stored and returned by the API, such as `cloud_run_service`. Not interpreted. |
 | `id` | string | The cloud's identifier, shown by the CLI and in delete summaries. |
 | `url` | string | Where the service answers. The first cloud with a `url` is the deploy target: the CLI waits for CI and prints it. |
+| `address` | string (contract 4) | Where the service is reached when that isn't a URL, such as `34.1.2.3:25565`. Shown by `service get` and `service list`. Unlike `url`, it doesn't make the CLI wait for CI. |
 | `public` | bool | Whether `url` answers without authentication. The CLI's hint changes from opening the URL to saying it needs credentials the cloud accepts. |
 | `console_url` | string | A link to the provider console, shown by the CLI. |
 
 The API returns status only under each service (`status`) and each cloud
 (`status.clouds`, each with its definition's `title`). An archived
 service reports no cloud in `status.clouds`, as its clouds are torn down.
+Anvil adds `stopped` to a deployment's status itself. It is `true` once an
+apply that stopped the deployment succeeded, and a catalog can't set it.
 
 ## Exports, archive and delete
 
@@ -722,6 +730,56 @@ addon "postgres" {
   deleting and counts again, so a service attaching meanwhile is either
   counted or waits for a new instance.
 
+## Stopping a deployment (contract 4)
+
+A deployment can stop when its definition refers to `anvil.stopped`. There
+is nothing else to declare. `anvil catalog show` says whether each
+deployment can stop. A requester stops one with `anvil service stop` and
+starts it again with `anvil service start`. Each is an operation that
+applies the service with `anvil.stopped` set to `true` or `false`.
+
+Stopping turns the deployment's compute off and keeps everything else,
+such as its disk, its static address and its identities. The definition
+decides what that means by making only its compute depend on
+`anvil.stopped`:
+
+```hcl
+deployment "vm" {
+  type = "self-managed"
+
+  component "server" {
+    module = "./components/vm"
+    inputs = {
+      name    = anvil.name
+      running = !anvil.stopped # stopped: the VM is off, its disk and address stay
+    }
+  }
+
+  status {
+    id      = component.server.id
+    address = "${component.server.ip}:25565"
+  }
+}
+```
+
+- **It must keep data.** A stop is not a teardown. Changing
+  `anvil.stopped` must not replace or destroy anything that holds data.
+  Undeploying stays the destructive action.
+- **Status follows the apply.** The service's status shows the deployment
+  `stopped` only after the apply that stopped it succeeded. A failed stop
+  leaves the status as it was, and repeating the request retries it.
+- **Other changes keep it.** Deploying with new options, planning and
+  migrating render a stopped deployment with `anvil.stopped = true`, so it
+  stays stopped. Undeploying clears it, so a later deployment starts
+  running.
+- **Refusals.** Anvil refuses, saying why, to stop or start an archived
+  service, a service with no deployment, or a service whose deployment's
+  definition doesn't refer to `anvil.stopped`. A deployment left
+  stopped after its definition stopped referring to it can still be
+  started.
+- **Only deployments.** The service, an add-on's instance and its tenant
+  can't refer to `anvil.stopped`.
+
 ## Requesting a deployment
 
 Requesters ask for a deployment by type, with `anvil service deploy`
@@ -732,6 +790,13 @@ binding, has a valid one. A catalog that offers several of a type makes
 requesters name one (`-deployment=<name>`), so most catalogs offer one of
 each. A service has one deployment, and its type can't change while it
 has one.
+
+## Moving to contract 4
+
+Nothing changes for a contract 3 catalog that sets `contract = 4`. Its
+deployments can then refer to `anvil.stopped`, so they can stop and start,
+and set the `address` status key. A contract 3 catalog that uses either is refused
+at load, naming the contract it needs. Anvil still reads contracts 2 and 3.
 
 ## Moving to contract 3
 

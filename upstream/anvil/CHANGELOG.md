@@ -44,6 +44,29 @@ listed under **Breaking changes**.
 
 ### Added
 
+- **Stop and start a deployment.** `anvil service stop NAME` turns off the
+  compute of a service's deployment and keeps everything else, such as its
+  disk and address. `anvil service start NAME` turns it back on. The API
+  routes are `POST /v1/services/{name}/stop` and `/start`, for the developer
+  role. Each is an operation, retried and cancellable like any apply.
+  `spec.stopped` is what was asked, and the deployment's status shows
+  `stopped` once the apply succeeds. Deploying with new options, planning
+  and migrating keep a stopped deployment stopped, and undeploying clears
+  it. Only a deployment whose catalog definition supports it can stop. Any
+  other request is a `409` that says why ([Stop and start a
+  deployment](docs/cli.md#stop-and-start-a-deployment)).
+- **Catalog contract 4.** A deployment definition may refer to
+  `anvil.stopped`, which makes it one that can stop (`anvil catalog show`
+  says `can stop`, the API `can_stop`), and its status may set `address`,
+  where the service is reached when that isn't a URL. Contracts 2 and 3
+  still load ([Moving to contract
+  4](docs/catalog-contract.md#moving-to-contract-4)).
+- **A deployment without a URL reads well.** `anvil service get` shows a
+  deployment's `address` and where to connect, and no longer prints an
+  empty line for a deployment without a console link. `anvil service list`
+  has an ADDRESS column (the URL, or the address) and marks a stopped
+  deployment `(stopped)`.
+
 - **Server metrics.** With `metrics { listen = "127.0.0.1:9464" }` (or
   `ANVIL_METRICS_LISTEN`), the server serves Prometheus metrics at
   `/metrics` on a listener of their own, over plain http and without

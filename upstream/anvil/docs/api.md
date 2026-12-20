@@ -49,6 +49,8 @@ takes is one of these requests.
 | `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued |
 | `POST /v1/services/{name}/deployment` | `{"type"?,"deployment"?,"options"?,"binding"?}` | `200` if unchanged, `202` operation queued, `409` for another type or a second deployment |
 | `DELETE /v1/services/{name}/deployment?confirm={name}` | | `200` if the service has no deployment, `202` operation queued, `400` without `confirm`, `409` for an archived service or a deployment Anvil can't delete |
+| `POST /v1/services/{name}/stop` | | `200` if already stopped, `202` operation queued, `409` for a service with no deployment, a deployment that can't stop, or an archived service |
+| `POST /v1/services/{name}/start` | | `200` if already running, `202` operation queued, `409` as for `stop` |
 | `POST /v1/services/{name}/migrate?confirm={name}` | | `200` if unchanged, `202` operation queued, `409` if the binding's latest revision isn't valid |
 | `POST /v1/services/{name}/plan[?binding=latest]` | | `202` `{"operation","service"}` for a `plan` operation (see [Plans](#plans)), `400` for another `binding`, `409` for an archived or never-applied service, or a latest binding revision that isn't valid |
 
@@ -129,7 +131,29 @@ the deployment its catalog offers for the type; none, or several, is a `400`.
 
 Service bodies still list a deployment under `spec.clouds` and
 `status.clouds`, from when a deployment was called a cloud. Each entry of
-`status.clouds` has its `type`.
+`status.clouds` has its `type`, and `url` or `address` where the service is
+reached: `address` is for one that isn't a URL, such as `34.1.2.3:25565`.
+
+### Stopping a deployment
+
+`POST /v1/services/{name}/stop` stops a service's deployment. Its compute
+is turned off, and everything else, such as its disk and address, is kept.
+`POST /v1/services/{name}/start` starts it again. Neither takes a body or
+`confirm`, because nothing is deleted.
+
+- Each is an operation of kind `stop` or `start`, like any apply. It runs
+  in the background, is recorded with the requester, is retried after a
+  temporary failure, and can be cancelled.
+- `spec.stopped` is what was asked. A deployment's entry in `status.clouds`
+  has `stopped: true` only once the apply that stopped it succeeded.
+- Only a deployment whose catalog definition can stop (`can_stop` in
+  `GET /v1/catalog`) can be stopped. A request for an archived service,
+  a service with no deployment, or a deployment that can't stop is a `409`
+  that says why. A deployment left stopped after its definition stopped supporting it
+  can still be started.
+- Stopping a stopped deployment, or starting a running one, is a `200`
+  with the service. Deploying with new options, planning and migrating
+  keep a stopped deployment stopped, and undeploying clears `spec.stopped`.
 
 ### Add-ons
 
@@ -224,7 +248,7 @@ may read them.
 An operation's `kind` says what the request did: `create` (a new service),
 `import` (a new service from an existing repository), `update` (a create on
 an active service), `restore` (a create on an archived one), `deploy`,
-`undeploy`, `migrate`, `archive`, `delete` (a force delete), `attach-addon`,
+`undeploy`, `stop`, `start`, `migrate`, `archive`, `delete` (a force delete), `attach-addon`,
 `detach-addon` and `plan` (see [Plans](#plans)). It is absent from operations recorded before kinds
 existed.
 
@@ -328,7 +352,8 @@ each deployment (`options`: each one's `name`, `type`, `default` and, when the c
 limits it, `choices`, the values it accepts, and `immutable: true` for
 one fixed once set) and, for a deployment that
 declares a `binding { }` block, its binding schema (`binding`: each
-attribute's `name`, `type` and `default`).
+attribute's `name`, `type` and `default`). `can_stop` is `true` for a
+deployment that can be stopped and started.
 
 Values are checked against that schema: an undeclared attribute, a missing
 required one or a value of the wrong type is a `400` naming the attribute, and
@@ -366,11 +391,12 @@ Roles are organization-wide, and each includes the ones above it:
 | Role | Who | May |
 | --- | --- | --- |
 | viewer | anyone signed in | read services, operations, bindings, add-ons and the catalog |
-| developer | members of the developer group (`anvil-developers`) | also create, deploy, archive and restore services, add or remove their add-ons, and preview what an apply would change (plan), which runs Terraform with the server's credentials |
+| developer | members of the developer group (`anvil-developers`) | also create, deploy, stop, start, archive and restore services, add or remove their add-ons, and preview what an apply would change (plan), which runs Terraform with the server's credentials |
 | admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, save and restore cluster snapshots, and permanently delete services |
 
 In routes: every `GET` takes a viewer. `POST /v1/services`,
-`POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`, the
+`POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`,
+`POST /v1/services/{name}/stop`, `POST /v1/services/{name}/start`, the
 add-on routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
 with `force=true`, `POST /v1/services/{name}/migrate`,
 `POST /v1/operations/{id}/cancel`, both `/v1/cluster/snapshot` routes (the `GET` too: it returns secrets) and the binding writes take an admin. The role is checked before the request is looked at, so a
