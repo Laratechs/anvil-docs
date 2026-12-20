@@ -296,6 +296,81 @@ This definition has been tested with mock providers only, and the
 template's `push` job hasn't run on GitHub; apply it to a test folder
 before offering it.
 
+## VMs for game servers
+
+`anvil service deploy -deployment=gcpvm NAME` gives a service a VM that
+runs its container. This is the catalog's `deployment "gcpvm"` (catalog
+contract 4). It is for a server that players reach at an address and a
+port instead of a URL, such as a Minecraft server. Each service gets a VM,
+a persistent disk mounted at `/data` in the container, a static IP
+address, firewall rules for the ports it chose, an image repository and
+two service accounts. The disk is snapshotted every day.
+
+The deployment can stop. `anvil service stop NAME` turns the VM off and
+keeps its disk, address and identities. `anvil service start NAME` turns
+it on again with the same disk, running the newest image the service's CI
+pushed. Nothing deploys to a running VM.
+
+1. Enable the **Compute Engine API** (`compute.googleapis.com`) in the
+   shared project. The project needs its `default` network, which a new
+   project has unless an organization policy removes it.
+2. Grant Anvil's GCP identity (step 3) `roles/compute.admin` on the shared
+   project, to create the VM, disk, address, firewall rules and snapshot
+   schedule. It already has what the rest needs: creating image
+   repositories and service accounts, setting a service account on a VM
+   (`roles/iam.serviceAccountUser`), and granting each VM's identity log
+   writing (`roles/resourcemanager.projectIamAdmin`).
+3. Store a gcpvm binding. It takes the same values as the gcp binding, and
+   optionally a `zone` (default `us-central1-a`), which must be in the
+   region:
+
+   ```
+   anvil binding create -provider=gcpvm \
+     -set project_id=$PROJECT \
+     -set workload_identity_provider=projects/123456789012/locations/global/workloadIdentityPools/github/providers/laratechs \
+     gcpvm-shared
+   ```
+4. Optionally, set how long disk snapshots are kept, for every service, in
+   the server's configuration:
+
+   ```hcl
+   settings "cloud_gcpvm" {
+     snapshot_retention_days = 30 # default 14
+   }
+   ```
+
+Check it with a Minecraft server from the `minecraft` template:
+
+```
+anvil service create -option template=minecraft -deploy -deployment=gcpvm survival
+```
+
+The service is ready in about three minutes and `anvil service get
+survival` shows its address. The server isn't running yet. The template
+ships with `EULA=false` in `server.env`, so its first CI run fails and no
+image exists, and the VM retries pulling one every 30 seconds. Running a
+Minecraft server means accepting Mojang's EULA, which is the server
+owner's decision. Once they set `EULA=true` and CI pushes an image, the
+server answers at the address within about a minute. A later change to
+the repository reaches the server at its next start: `anvil service stop
+survival`, then `anvil service start survival`. Each takes about 30
+seconds.
+
+The requester chooses `ports` (default `25565/tcp`, or several such as
+`25565/tcp,19132/udp`), `machine_type` (default `e2-standard-4`) and
+`disk_size_gb` (default 50) with `-option`. The chosen ports are open to
+anyone, on that VM only. The container's output goes to Cloud Logging.
+
+**Deleting.** `anvil service undeploy NAME` and `anvil service delete
+-force NAME` delete the VM, its disk and its images, after a warning that
+names them and the service name. Snapshots already taken are kept for the
+retention period. Restoring one is manual.
+
+This was run once end to end on 2026-12-20, as a project owner: create,
+stop, start, a settings change picked up at the next start with the same
+world, and undeploy. The role in step 2 hasn't been tried on an identity
+that isn't an owner.
+
 ## The postgres add-on
 
 `anvil service addon add postgres NAME` gives a service on the platform a
