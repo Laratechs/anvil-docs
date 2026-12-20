@@ -44,7 +44,7 @@ cheap layers run on every change.
 
 ```
 go test ./...
-golangci-lint run ./...
+golangci-lint run
 ```
 
 Unit tests use fakes for GitHub and Terraform (`internal/provision/provisiontest`)
@@ -102,16 +102,23 @@ what it protects, and the rules for adding one.
 ## Checking the docs
 
 `go test ./...` also checks the Markdown that can be published to the
-documentation site:
+documentation site, and `anvil.example.hcl`. It skips `docs/agents/`,
+`AGENTS.md`, `CLAUDE.md`, and `testdata`, `node_modules` and hidden
+directories, which the site never mirrors.
 
-- Every relative link points at a file that exists, and every `#anchor`
-  at a heading in it.
-- Nothing names an internal host, address or project. The published site
-  is public.
+- Every relative link in a Markdown file points at a file inside the
+  repository, and every `#anchor` at a heading in it. Links inside code
+  are left alone.
+- Nothing names the internal domain or project listed in the test
+  (`internal` in `docs/docs_test.go`). The published site is public. The
+  test knows only the names on that list, so add one there when another
+  internal name turns up in a doc.
 - Nothing links to an issue or pull request, or cites an issue number in
-  parentheses. The issue tracker is private, so readers of the site can't
-  open them. The roadmap names issues by bare number in its table and
-  nowhere else, and says once that the tracker is private.
+  parentheses or brackets. The issue tracker is private, so readers of
+  the site can't open them. A bare number in a sentence isn't caught: the
+  roadmap names issues by bare number in its table and nowhere else, and
+  review keeps that rule, not the test.
+- No merge conflict markers are left behind.
 
 `make docs-check` builds the documentation site from this checkout, which
 catches a page the site maps that was moved or renamed.

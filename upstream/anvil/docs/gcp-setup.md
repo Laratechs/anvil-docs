@@ -89,9 +89,16 @@ binding exists:
 
 ```
 $ anvil catalog show
-KIND      VARIANT   TITLE               ENABLED   OPTIONS         BINDING                                                                                            COMPONENTS
+Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.5.0
+Revision:  e92a9095026c019877456ccb7ea9025e228d9dc0
 ...
-cloud     gcp       Cloud Run service   yes       public (bool)   project_id (string), region (string, default "us-central1"), workload_identity_provider (string)   run (./components/gcp-cloud-run)
+
+cloud gcp  Cloud Run service
+  option     public                      bool
+  binding    project_id                  string
+  binding    region                      string  default "us-central1"
+  binding    workload_identity_provider  string
+  component  run                         ./components/gcp-cloud-run
 ```
 
 Changing the binding (`anvil binding update -set ... gcp-shared`) stores a
@@ -110,6 +117,11 @@ Upgrading a server that took the project, region and provider from
 ```
 ANVIL_CONFIG=anvil.hcl ANVIL_E2E=1 go test ./e2e/ -v -run CloudRun
 ```
+
+The harness makes its gcp binding from `project_id`, `region` and
+`workload_identity_provider` in that file's `settings "cloud_gcp"` block, so
+set them there for this test
+([validation harness](../e2e/README.md#running-it)).
 
 `TestCloudRun` creates a service with a Cloud Run service, waits for its
 CI to deploy, checks that Cloud Run runs the image CI built and that the

@@ -99,8 +99,9 @@ token, or a token GitHub refuses also gets `403`. Sending the header on a
 create that isn't an import gets `400`.
 
 Anvil sends the token only to GitHub, for that one request, and doesn't
-log, store or forward it. The proof isn't required yet, so a request
-without the header is handled as before.
+log, store or forward it. The proof isn't required yet: a request without
+the header skips the check, and the developer role is enough to import.
+The CLI doesn't send the header yet.
 
 ### Deployments
 
@@ -208,7 +209,7 @@ Terraform's count of what it changed.
 `GET /v1/operations` lists every service's, newest first. Any signed-in user
 may read them.
 
-- Query: `state` (`queued`, `running`, `succeeded`, `failed`), `kind` (see
+- Query: `state` (`queued`, `running`, `retrying`, `succeeded`, `failed`), `kind` (see
   below), `before` (an operation ID: only older ones) and `limit` (1 to 200,
   default 50; anything else is a `400`).
 - Body: `{"operations": [...], "next": "op_..."}`. `next` is present when more
@@ -216,7 +217,9 @@ may read them.
 - The service's list is a `404` for a service that doesn't exist, including
   one that was force deleted. The all-services list leaves out the operations
   of force-deleted services and of add-on instances.
-- Operations are kept forever for now.
+- A finished operation is kept for 90 days by default (`operations.retention`
+  in [the server's configuration](server.md#configuration-reference)), and a
+  stored service's last operation is kept however old.
 
 An operation's `kind` says what the request did: `create` (a new service),
 `import` (a new service from an existing repository), `update` (a create on

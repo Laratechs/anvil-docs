@@ -18,23 +18,26 @@ throwaway service.
 ## What the App is used for
 
 The App is Anvil's only GitHub identity. Anvil mints an installation token
-from it and hands that token to everything that talks to GitHub:
+from it and hands that token to everything that talks to GitHub as Anvil:
 
 | Who | Calls |
 | --- | --- |
 | **Anvil itself** (`internal/github`) | Checks whether a repository name is taken; tries to delete a service's ghcr.io image on `-force` (the App can't; see **Packages** below) |
 | **git** | Fetches a `git::` catalog and `git::` module sources |
 | **Terraform** (GitHub provider) | Creates, updates, archives and deletes repositories, writes managed files and Actions variables, reads the template repository |
+| **Anvil, as the requester** (`internal/github`) | Only on an import that carries the requester's own App user token, and with that token rather than an installation token: reads `/user` for their GitHub login and the repository for their role on it ([Proof from GitHub](api.md#proof-from-github)) |
 
 Installation tokens last an hour. Anvil caches one and fetches a new one
-when less than 30 minutes are left, and each Terraform command (`init`,
-`apply`, `output`) gets its own token as `GITHUB_TOKEN`. Anvil blanks
+when less than 30 minutes are left, and each Terraform command gets its own
+token as `GITHUB_TOKEN`. Anvil blanks
 `GITHUB_APP_*` in Terraform's environment, so nothing else in the server's
 environment can make Terraform act as someone else.
 
 The App is not how people sign in. Requesters sign in with the organization's
-identity provider ([Setting up sign-in with Okta](okta.md)), and Anvil never
-receives a GitHub token from them.
+identity provider ([Setting up sign-in with Okta](okta.md)). The only GitHub
+token Anvil takes from them is an optional App user token on an import,
+which it uses once to ask GitHub whether they are an admin of the repository,
+and doesn't keep.
 
 ## 1. Create the App
 
@@ -169,9 +172,11 @@ The same values can come from `ANVIL_GITHUB_ORG`, `ANVIL_GITHUB_APP_ID`,
 `ANVIL_GITHUB_APP_PRIVATE_KEY_FILE`, `ANVIL_GITHUB_APP_INSTALLATION_ID` and
 `ANVIL_GITHUB_APP_CLIENT_ID`, which win over the file.
 
-The client ID is public. The server hands it to the CLI, which uses the
-App's device flow to get a token that proves what GitHub lets the requester
-do on a repository they import ([Proof from GitHub](api.md#proof-from-github)).
+The client ID is public. The server serves it in `GET /v1/auth/config` for
+a client that wants the import proof: a token from the App's device flow
+that proves what GitHub lets the requester do on a repository they import
+([Proof from GitHub](api.md#proof-from-github)). The CLI doesn't get that
+proof yet.
 Set `client_id` when `id` is the numeric App ID. When `id` is the client ID,
 Anvil uses it and `client_id` isn't needed.
 

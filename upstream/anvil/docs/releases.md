@@ -115,7 +115,9 @@ users to migrate. The data directory must be a persistent volume.
 
 ### Sign-in replaced GitHub tokens
 
-Anvil no longer accepts GitHub tokens from callers. Before upgrading a server:
+Callers no longer sign in with GitHub tokens. (The only GitHub token a caller
+can still send is an optional proof on an import, used once and not kept:
+[Proof from GitHub](api.md#proof-from-github).) Before upgrading a server:
 
 1. Set up the identity provider and add an `auth { issuer, client_id }` block.
    The server refuses to start without it
@@ -155,8 +157,8 @@ The [changelog](../CHANGELOG.md) has the rest.
 ### The built-in catalog
 
 Anvil no longer builds a catalog in. `source = "builtin"` is refused, and the
-same catalog is
-`git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.3.0`. A service
+error names the catalog to use instead,
+`git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.5.0`. A service
 last applied by a release that still built one in keeps a `builtin-<hash>`
 catalog revision until its next apply.
 

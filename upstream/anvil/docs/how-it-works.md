@@ -56,9 +56,9 @@ Each service has:
 - a **status**: what Terraform last reported, the generation it describes, and
   `Ready` and `Reconciling` conditions.
 
-Its `phase` (`provisioning`, `ready`, `archiving`, `archived`, `deleting` or
-`failed`) is derived from those. Every change is an **operation** (`queued`,
-`running`, `succeeded` or `failed`), kept as the service's change log for
+Its `phase` (`provisioning`, `ready`, `archiving`, `archived`, `deleting`,
+`deleted` or `failed`) is derived from those. Every change is an **operation**
+(`queued`, `running`, `retrying`, `succeeded` or `failed`), kept as the service's change log for
 90 days after they finish (`operations.retention` in
 [the server's configuration](server.md#configuration-reference); a service's most recent
 operation is kept however old). Each
@@ -97,10 +97,11 @@ the last failure. The service stays reconciling, its `Ready` condition has the
 reason `Retrying`, and `anvil service get` shows the attempt and when the next
 one starts.
 
-Anvil recognizes these as transient, in Terraform's message: a rate limit
-(`429`, `rate limit`), a server error from GitHub or GCP (`Error 500`, `502`,
-`503`, `504`, `502 Bad Gateway`, `503 Service Unavailable`), and a network
-failure (`connection reset by peer`, `i/o timeout`, `TLS handshake timeout`,
+Anvil recognizes these as transient, in Terraform's message and in any case:
+a rate limit (`429` as a number of its own, or `rate limit`), a server error
+from GitHub or GCP (`Error 500`, `Error 502`, `Error 503`, `Error 504`, any
+`googleapi: Error 5..`, `502 Bad Gateway`, `503 Service Unavailable`), and a
+network failure (`connection reset by peer`, `i/o timeout`, `TLS handshake timeout`,
 `unexpected EOF`, `no such host`). Anything else fails at once, as before.
 
 It retries three times, after 1, 4 and 16 minutes (an operator can change the

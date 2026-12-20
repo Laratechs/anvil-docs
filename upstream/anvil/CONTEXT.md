@@ -49,7 +49,7 @@ The person who asked Anvil for a change, recorded on the operation: their login 
 _Avoid_: Owner, user, GitHub login
 
 **Role**:
-What a requester may do, from their groups at the identity provider. Roles are organization-wide, as services have no owner. A **viewer** (anyone signed in) may read; a **developer** may also create and change services; an **admin** may also manage cloud bindings, migrate services and permanently delete them.
+What a requester may do, from their groups at the identity provider. Roles are organization-wide, as services have no owner. A **viewer** (anyone signed in) may read; a **developer** may also create and change services; an **admin** may also manage cloud bindings, migrate services, cancel retrying operations, save and restore the cluster's records, and permanently delete services.
 _Avoid_: Permission, team, owner, operator role
 
 ## Names from before deployments

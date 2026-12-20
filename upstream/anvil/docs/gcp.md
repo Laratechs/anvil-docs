@@ -91,8 +91,8 @@ its build is the check
 ([Publish only what something consumes](authoring.md#publish-only-what-something-consumes)).
 
 Variables alone don't start CI, so Anvil's `github-repository` component
-commits `.github/anvil-ci.env` after setting them (and after the managed
-CI file). That push runs CI with the new variables, both for a new
+commits `.github/anvil-ci.env` after setting them (and after the files it
+keeps in sync with the template). That push runs CI with the new variables, both for a new
 service and when a cloud is added to an existing one. Its SHA is the
 service's `ci_commit` status, which the CLI follows.
 

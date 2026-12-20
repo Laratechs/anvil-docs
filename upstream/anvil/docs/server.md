@@ -447,13 +447,13 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | `github.app.id` | `ANVIL_GITHUB_APP_ID` | | | ID or client ID of the [GitHub App](github-app.md) that is Anvil's GitHub identity. Preferred for any deployed server |
 | `github.app.private_key_file` | `ANVIL_GITHUB_APP_PRIVATE_KEY_FILE` | | | Path to the App's private key (`.pem`) |
 | `github.app.installation_id` | `ANVIL_GITHUB_APP_INSTALLATION_ID` | | the App's installation on the organization | Pins the installation |
-| `github.app.client_id` | `ANVIL_GITHUB_APP_CLIENT_ID` | | `github.app.id`, when that is a client ID | The App's client ID (`Iv...`), served in `GET /v1/auth/config` for the CLI's GitHub device flow ([Proof from GitHub](api.md#proof-from-github)). Not a secret. Set it when `github.app.id` is the numeric App ID |
+| `github.app.client_id` | `ANVIL_GITHUB_APP_CLIENT_ID` | | `github.app.id`, when that is a client ID | The App's client ID (`Iv...`), served in `GET /v1/auth/config` for a client that wants the import proof ([Proof from GitHub](api.md#proof-from-github)). The CLI doesn't get that proof yet. Not a secret. Set it when `github.app.id` is the numeric App ID |
 | *(environment only)* | `ANVIL_GITHUB_TOKEN` | | `$GITHUB_TOKEN`, else `gh auth token` | Without an App, a token Anvil acts as instead (development). Not allowed together with an App |
 | `auth.issuer` | `ANVIL_OIDC_ISSUER` | | *(required)* | Issuer URI of the Okta authorization server engineers sign in to ([Setting up sign-in with Okta](okta.md)). Not its metadata URL. Needs `auth.client_id` |
 | `auth.client_id` | `ANVIL_OIDC_CLIENT_ID` | | *(required)* | Client ID of the CLI's native application at the issuer. Not a secret. The server accepts only access tokens issued to this client |
 | `auth.audience` | `ANVIL_OIDC_AUDIENCE` | | `api://anvil` | Audience of the access tokens the issuer mints for Anvil |
 | `auth.developer_group` | `ANVIL_AUTH_DEVELOPER_GROUP` | | `anvil-developers` | The issuer's group whose members may create and change services ([roles](api.md#roles)) |
-| `auth.admin_group` | `ANVIL_AUTH_ADMIN_GROUP` | | `anvil-admins` | The issuer's group whose members may also manage bindings, migrate services and permanently delete them |
+| `auth.admin_group` | `ANVIL_AUTH_ADMIN_GROUP` | | `anvil-admins` | The issuer's group whose members may also manage bindings, migrate services, cancel retrying operations, save and restore cluster snapshots, and permanently delete services |
 | `catalog.source` | `ANVIL_CATALOG` | | *(required)* | The catalog: a local directory, or `git::<url>?ref=<tag or commit>`, such as `git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.5.0` |
 | `catalog.allow_branch` | `ANVIL_CATALOG_ALLOW_BRANCH` | | `false` | Let the catalog source name a branch (development only) |
 | `terraform.binary` | `ANVIL_TERRAFORM_BIN` | | `terraform` | Terraform executable |
@@ -487,8 +487,11 @@ shows the same plan without migrating.
 
 Known limitations:
 
-- **One service at a time.** There is no command for every service; loop over
-  the ones `anvil service list` marks.
+- **Every service, one operation each.** `anvil service migrate -all`
+  migrates every outdated service that isn't archived or deleted, as one
+  operation per service. It shows each one's changes and plan first, and
+  refuses the whole run if any plan would replace or destroy a stateful
+  resource, unless you add `-allow-replace`.
 - **No way back by itself.** A failed migration leaves the service recording
   the new revision, in phase `failed`. Fix the cause and run the command
   again, or store the earlier values as a new revision and migrate to that.

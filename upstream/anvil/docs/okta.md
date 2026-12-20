@@ -7,7 +7,10 @@ points the server at it. You need to be an Okta administrator; the free
 Integrator plan is enough for development.
 
 The server verifies each token against Okta's published keys. It holds no
-Okta secret, and no GitHub token ever reaches it from a caller.
+Okta secret. Nobody signs in to it with a GitHub token: the only GitHub
+token a caller can send is an optional one on an import, which the server
+uses once to ask GitHub whether the requester is an admin of the repository,
+and doesn't keep ([Proof from GitHub](api.md#proof-from-github)).
 
 ## What gets created
 
@@ -65,13 +68,14 @@ Add a rule to it:
 
 ## 4. Create the groups and the groups claim
 
-What someone may do in Anvil is their role, from their Okta groups:
+What someone may do in Anvil is their role, from their Okta groups. What
+each role may do is listed under [Roles](api.md#roles).
 
-| Role | Who | May |
-| --- | --- | --- |
-| viewer | anyone signed in | read services, operations, bindings, add-ons and the catalog |
-| developer | members of the developer group (`anvil-developers`) | also create, deploy, archive and restore services, and add or remove their add-ons |
-| admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, and permanently delete services |
+| Role | Who |
+| --- | --- |
+| viewer | anyone signed in |
+| developer | members of the developer group (`anvil-developers`) |
+| admin | members of the admin group (`anvil-admins`) |
 
 **Directory → Groups → Add group**, twice: `anvil-developers` and
 `anvil-admins`. Add people to them. An admin needn't also be in the
@@ -123,7 +127,7 @@ Signed in to https://anvil.example.com as alice@example.com.
 
 $ anvil whoami
 Signed in to https://anvil.example.com as alice@example.com.
-Role:   admin (may also manage bindings, migrate services and permanently delete them)
+Role:   admin (may also manage bindings, migrate services, cancel retrying operations, save and restore the cluster's records, and permanently delete services)
 Groups: anvil-developers, anvil-admins
 
 $ anvil service list

@@ -82,13 +82,14 @@ anvil logout    # remove the stored credentials and end the sign-in at the ident
 `anvil login` prints a link and a code. Open the link in any browser, on this
 machine or another, check the code and approve; the command finishes by
 itself. Anvil never sees your password, and the token the CLI receives works
-only for Anvil. Anvil doesn't take GitHub tokens: `ANVIL_TOKEN` is no longer
-read.
+only for Anvil. You don't sign in to Anvil with a GitHub token, and
+`ANVIL_TOKEN` is no longer read.
 
 What you may do is your role, from your groups at the identity provider.
 Everyone signed in may look. Creating and changing services takes the
-developer role, and managing bindings, migrating services and `-force`
-deletes take the admin role. A command you may not run says which group's
+developer role. Managing bindings, migrating services, cancelling a retrying
+operation, saving or restoring the cluster's records and `-force` deletes
+take the admin role. A command you may not run says which group's
 members may; once you have been added, run `anvil login` again.
 
 The access token lasts about an hour, and the CLI replaces it without a
@@ -131,9 +132,8 @@ for, and retries from where it stopped if the last attempt failed.
 Every change waits until it is done and shows its progress. When Anvil can
 tell a failure is temporary, such as a rate limit, it retries by itself, after
 1, 4 and 16 minutes at most, and keeps waiting: the progress line says
-`Retrying`, and `anvil service get` shows `retrying (attempt 2 of 4, next at
-...)`, which is the operation's attempt and next time, with the command that
-stops it. Interrupting with
+`Retrying`, and `anvil service get` shows a `Retrying:` line with the attempt
+that failed, when the next one starts, and the command that stops it. Interrupting with
 Ctrl-C stops the waiting, not the change. Pick it back up with
 `anvil operation wait <id>`, or skip the wait with `-wait=false`, which prints
 the operation instead.
@@ -307,8 +307,10 @@ Every change to a service is an operation, kept as its change log. The list
 shows each one's ID, kind (`create`, `import`, `update`, `restore`, `deploy`,
 `undeploy`, `migrate`, `archive`, `delete`, `attach-addon`,
 `detach-addon` or `plan`), service, state, who asked, when, and the first line of its
-error. It shows the 20 newest; `-limit` shows more. Operations are kept
-forever for now. The operations of a service deleted for good are not
+error. It shows the 20 newest; `-limit` shows more. A finished operation is
+kept for 90 days by default (`operations.retention` in
+[the server's configuration](server.md#configuration-reference)), and a
+service's most recent operation is kept however old. The operations of a service deleted for good are not
 listed, and operations from before Anvil recorded kinds show `-` as their
 kind. `anvil operation get ID` shows one in full.
 
@@ -347,6 +349,7 @@ that isn't going away, cancel its operation. It fails with its last error, and
 repeating the request tries again:
 
 ```
+anvil operation list -state=retrying     # the operations waiting to retry
 anvil operation cancel op_0193a8f2c1d04e7f9a1b2c3d4e5f6a7b
 ```
 
@@ -369,8 +372,8 @@ anything. A restore doesn't touch Terraform state; see
 To see what a catalog would build without a server, render it:
 
 ```
-anvil catalog render -cloud=gcp -bindings b.json orders ./out
-anvil catalog render -cloud=gcp -bindings b.json -option template=python orders ./out   # as a requester's choice renders
+anvil catalog render -catalog ../anvil-catalog -cloud=gcp -bindings b.json orders ./out
+anvil catalog render -catalog ../anvil-catalog -cloud=gcp -bindings b.json -option template=python orders ./out   # as a requester's choice renders
 ```
 
 `-option` takes the options a requester could choose, for the service or

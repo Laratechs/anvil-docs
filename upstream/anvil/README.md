@@ -30,7 +30,8 @@ Services have no owner. They belong to the organization, and any developer can
 create, change or archive any of them. What someone may do is their role,
 from their groups at the identity provider they sign in with: everyone may
 look, developers change services, and admins also decide where deployments
-land and permanently delete services. Anvil grants no team access:
+land, cancel retrying operations, save and restore the cluster's records,
+and permanently delete services. Anvil grants no team access:
 members reach repositories through the organization's base permission, and
 cloud access is managed outside Anvil.
 
@@ -88,6 +89,10 @@ what is published and where; the words live here, beside the code.
 | `internal/credentials` | The CLI's credentials file |
 | `internal/catalog` | Fetches and pins the catalog, checks settings against its definitions, and generates each service's root module (`main.tf.json`) |
 | `internal/terraform` | Runs the `terraform` CLI and reports its progress |
+| `internal/metrics` | The server's Prometheus metrics ([the list](docs/server.md#metrics)) |
+| `internal/tracing` | The server's OpenTelemetry traces, tied to its logs, metrics and operations |
+| `internal/gitenv` | Keeps the git commands Anvil runs from acting on a repository the caller's environment names |
+| `internal/version` | The Anvil version the client and server share |
 | `e2e` | The validation harness: scenarios run against the real binary, Terraform and GitHub ([e2e/README.md](e2e/README.md)) |
 | `docs` | The documentation, published to the documentation site |
 

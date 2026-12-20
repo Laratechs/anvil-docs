@@ -81,6 +81,10 @@ listed under **Breaking changes**.
 
 ### Fixed
 
+- **The operation list filters by `retrying`.** `anvil operation list
+  -state=retrying` and `?state=retrying` on the API were refused with a
+  `400`, though `retrying` is an operation state. They now list the
+  operations waiting to retry, such as the ones to cancel.
 - **The server stops promptly while a client connects.** A connection
   accepted as the server began to stop could hold shutdown open for 5
   seconds; it is now closed at once, like other connections that haven't

@@ -1,12 +1,20 @@
 # Configuration for "anvil server -config=anvil.hcl". Every attribute is
-# optional; the comment after each one is its default and the environment
-# variable that overrides it. Relative paths are relative to this file.
+# optional except catalog.source and the sign-in settings (auth.issuer and
+# auth.client_id), which the server refuses to start without. The comment
+# after each one is its default and the environment variable that overrides
+# it. Relative paths are relative to this file.
 # Secrets don't belong here: without a GitHub App, Anvil reads a token from
 # ANVIL_GITHUB_TOKEN (development only).
 
 listen   = ":8080"          # ANVIL_LISTEN, or -listen
 data_dir = "/var/lib/anvil" # .anvil; ANVIL_DATA_DIR, or -data-dir. Must persist.
 workers  = 4                # ANVIL_WORKERS: Terraform applies run at once
+# retry_backoff = "1m,4m,16m" # ANVIL_RETRY_BACKOFF: the waits before each retry of an apply that failed for a transient reason. "none" turns retries off
+
+# How long finished operations are kept (docs/server.md#configuration-reference).
+# operations {
+#   retention = "2160h" # ANVIL_OPERATION_RETENTION: 90 days; "0" keeps them forever
+# }
 
 # Serve https with this certificate and key (docs/server.md#serve-over-https).
 # Without this block the server serves plain http, so engineers can only sign
@@ -44,6 +52,7 @@ github {
     id               = "123456"                  # ANVIL_GITHUB_APP_ID: the App's ID or client ID
     private_key_file = "/secrets/github-app.pem" # ANVIL_GITHUB_APP_PRIVATE_KEY_FILE: a path, not the key
     # installation_id = 7890123                  # ANVIL_GITHUB_APP_INSTALLATION_ID: found on the organization if unset
+    # client_id       = "Iv1.example"            # ANVIL_GITHUB_APP_CLIENT_ID: the App's client ID (Iv...), needed when id is the numeric App ID
   }
 }
 
@@ -55,7 +64,8 @@ auth {
 
   # The issuer's groups that grant Anvil's roles. Everyone signed in may
   # read; developers create and change services; admins also manage
-  # bindings, migrate services and permanently delete them.
+  # bindings, migrate services, cancel retrying operations, save and restore
+  # cluster snapshots, and permanently delete services.
   developer_group = "anvil-developers" # ANVIL_AUTH_DEVELOPER_GROUP
   admin_group     = "anvil-admins"     # ANVIL_AUTH_ADMIN_GROUP
 }
@@ -63,7 +73,7 @@ auth {
 catalog {
   # Required: a local directory, or git::<url>?ref=<tag or commit>. The
   # server's GitHub identity fetches it, so it may be private.
-  source       = "git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.3.0" # ANVIL_CATALOG
+  source       = "git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.5.0" # ANVIL_CATALOG
   allow_branch = false                                                            # ANVIL_CATALOG_ALLOW_BRANCH: let source name a branch (development only)
 }
 
@@ -83,8 +93,8 @@ terraform {
 # the same definition, as a whole.
 
 settings "service" {
-  registry = "ghcr.io/laratechs"
-  template = "Laratechs/anvil-template-go"
+  registry   = "ghcr.io/laratechs"
+  visibility = "private"
 }
 
 # How Cloud Run services are deployed. Where they land (the shared project,
