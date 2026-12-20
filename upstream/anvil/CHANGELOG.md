@@ -61,6 +61,13 @@ listed under **Breaking changes**.
   where the service is reached when that isn't a URL. Contracts 2 and 3
   still load ([Moving to contract
   4](docs/catalog-contract.md#moving-to-contract-4)).
+- **DNS names for VMs.** With the gcpvm deployment's `dns_zone` and
+  `dns_domain` settings set, each gcpvm service gets a Cloudflare `A` record
+  `<service>.<dns_domain>` to its static IP, and its address shows that
+  name. The server needs `CLOUDFLARE_API_TOKEN` in its environment, and
+  only then. Existing services get their record at their next apply, or
+  with `anvil service migrate -all` ([VMs for game
+  servers](docs/gcp-setup.md#vms-for-game-servers)).
 - **A deployment without a URL reads well.** `anvil service get` shows a
   deployment's `address` and where to connect, and no longer prints an
   empty line for a deployment without a console link. `anvil service list`

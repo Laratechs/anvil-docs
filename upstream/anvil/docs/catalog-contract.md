@@ -622,8 +622,11 @@ and `terraform.tfvars.json` into its work directory, then runs
 `GITHUB_TOKEN`, fresh for every command, plus Git credentials for
 `https://github.com/` so `git::` modules in the organization can be
 fetched. Every other provider authenticates from the server's
-environment, for example Application Default Credentials for Google. A
-catalog must not expect credentials in settings, bindings or options.
+environment, for example Application Default Credentials for Google, or
+`CLOUDFLARE_API_TOKEN` for Cloudflare. A catalog must not expect
+credentials in settings, bindings or options. If only some servers will
+have a provider's credentials, use that provider only when a setting turns
+its resources on, so other servers don't need them.
 
 **Fetching.** Anvil fetches a `git::` catalog with a depth-1 fetch of the
 ref and caches it under the data directory, once per commit. If the

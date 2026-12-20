@@ -107,5 +107,14 @@ settings "cloud_gcp" {
   public = true
 }
 
+# DNS names for game-server VMs (docs/gcp-setup.md). With both set, every
+# gcpvm service gets an A record <service>.<dns_domain> to its static IP,
+# and the server needs CLOUDFLARE_API_TOKEN in its environment. Both
+# default to "", which means no records and no token.
+# settings "cloud_gcpvm" {
+#   dns_zone   = "example.com"      # the Cloudflare zone
+#   dns_domain = "apps.example.com"
+# }
+
 # AWS accounts have no settings: an aws binding offers them, with where they
 # land (anvil binding create -provider=aws -set email_template=aws+{service}@example.com aws-main).

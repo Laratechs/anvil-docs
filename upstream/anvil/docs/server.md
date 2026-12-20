@@ -144,9 +144,12 @@ journalctl -u anvil -f
 ```
 
 Environment variables the server reads, such as
-`GOOGLE_APPLICATION_CREDENTIALS` on a host outside Google Cloud, go in
-`Environment=` lines under `[Service]`. On a Google Cloud VM, the server
-uses the VM's service account.
+`GOOGLE_APPLICATION_CREDENTIALS` on a host outside Google Cloud, or
+`CLOUDFLARE_API_TOKEN` for DNS names on VMs, go in `Environment=` lines
+under `[Service]`. Anyone on the host can read a unit file, so put a
+secret such as the token in a file only root can read (mode `0600`) and
+name that file with `EnvironmentFile=` instead. On a Google Cloud VM, the server uses
+the VM's service account.
 
 `anvil version`, run against the server, reports the release it runs. To
 move it to another release, see
@@ -561,6 +564,10 @@ fetch the catalog and `git::` modules, and in Terraform's GitHub provider
   Account User on the shared project ([Cloud Run setup](gcp-setup.md)).
 - **AWS:** credentials in the Organizations management account (or a
   delegated administrator) allowed to create accounts.
+- **Cloudflare:** `CLOUDFLARE_API_TOKEN`, a token that can edit DNS in one
+  zone. Only needed when the gcpvm deployment's `dns_zone` and
+  `dns_domain` settings are set ([VMs for game
+  servers](gcp-setup.md#vms-for-game-servers)).
 
 Terraform's home is under `data_dir`, not the account's, so name credential
 files with `GOOGLE_APPLICATION_CREDENTIALS`, `AWS_SHARED_CREDENTIALS_FILE` and

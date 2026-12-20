@@ -366,10 +366,59 @@ anyone, on that VM only. The container's output goes to Cloud Logging.
 names them and the service name. Snapshots already taken are kept for the
 retention period. Restoring one is manual.
 
+**DNS names.** By default a service's address is its static IP, such as
+`34.1.2.3:25565`. If your DNS is on Cloudflare, Anvil can give every
+gcpvm service a name instead: a service named `survival` gets an `A`
+record `survival.apps.example.com` that points at its static IP. The
+record isn't proxied through Cloudflare, because game traffic is plain
+TCP or UDP. Anvil creates it with the deployment, keeps it while the VM
+is stopped, and deletes it on `anvil service undeploy` and `anvil service
+delete -force`.
+
+1. In Cloudflare, create an API token for that one zone (under **Zone
+   Resources**, include only that zone) with two permissions: **Zone >
+   DNS > Edit** to create and delete records, and **Zone > Zone > Read**
+   to look the zone up by name.
+2. Put the token in the server's environment as `CLOUDFLARE_API_TOKEN`
+   ([Run it with systemd](server.md#run-it-with-systemd) shows how to keep
+   it out of the unit file). Terraform's Cloudflare provider reads it
+   there, so it never goes in `anvil.hcl`, settings, bindings or options.
+3. Set the zone, and the domain that names go under, in the server's
+   configuration, and restart the server:
+
+   ```hcl
+   settings "cloud_gcpvm" {
+     dns_zone   = "example.com"      # the Cloudflare zone
+     dns_domain = "apps.example.com" # names are <service>.apps.example.com
+   }
+   ```
+
+   Choose a `dns_domain` that only Anvil uses. Cloudflare accepts a
+   second `A` record for a name that already exists, so a service named
+   like an existing host would add its IP to that host. The server won't
+   start if its catalog's `deployment "gcpvm"` doesn't have these
+   settings.
+
+New services get their record when they are deployed, and `anvil service
+get survival` shows `survival.apps.example.com:25565` as the address.
+Existing services get theirs at their next apply. Until then the OUTDATED
+column of `anvil service list` shows `settings` for them, and `anvil
+service plan NAME` shows the record their next apply creates. Run `anvil
+service migrate -all` to apply them all. The static IP stays the same,
+so players who connect by IP aren't affected.
+
+To turn names off, remove both settings, restart the server and run
+`anvil service migrate -all`. That deletes the records and puts the IP
+back in each address. Deleting a record needs the token, so keep it in
+the server's environment until no records are left. A server that never
+sets these settings needs no token.
+
 This was run once end to end on 2026-12-20, as a project owner: create,
 stop, start, a settings change picked up at the next start with the same
 world, and undeploy. The role in step 2 hasn't been tried on an identity
-that isn't an owner.
+that isn't an owner. DNS names were run the same day on a real
+Cloudflare zone: create, stop, start and undeploy. A force delete of a
+deployed service with a record hasn't been tried.
 
 ## The postgres add-on
 
