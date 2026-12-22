@@ -89,8 +89,8 @@ binding exists:
 
 ```
 $ anvil catalog show
-Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.5.0
-Revision:  e92a9095026c019877456ccb7ea9025e228d9dc0
+Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.7.0
+Revision:  3473de872cb14581495d5a5c2c3625eaeca576bf
 ...
 
 cloud gcp  Cloud Run service

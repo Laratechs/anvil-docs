@@ -9,10 +9,15 @@ must adapt to, or that change what an existing service's Terraform plans.
 Other breaking changes, to the CLI, API or server configuration, are
 listed under **Breaking changes**.
 
-## Unreleased
+## v0.4.0 (2026-12-22)
 
 ### Breaking changes
 
+- **The docs, the example configuration and CI use catalog `v0.7.0`.** It
+  needs this release, so upgrade the server before you move its catalog. It
+  also needs Terraform 1.16 or later. Remove `template_ref` from
+  `settings "service"` first, or the server refuses to start. Catalogs on
+  contract 2 or 3, such as `v0.5.0` and `v0.6.0`, still load.
 - **Records live in an embedded Raft store.** The server no longer reads
   the records an earlier version kept as files in its data directory, and
   nothing migrates them ([Older
@@ -24,6 +29,11 @@ listed under **Breaking changes**.
   which you follow with `GET /v1/operations/{id}?wait=DURATION`. An error
   body no longer carries `service`. A `team` in a body is refused like any
   other unknown field, and `?team=` on the list is ignored.
+- **Finished operations are removed after 90 days.** Asking for one that is
+  gone is a `404`. A service's last operation is always kept. To change the
+  period, set `operations { retention = "720h" }` or
+  `ANVIL_OPERATION_RETENTION`, where `0` keeps every operation
+  ([Configuration reference](docs/server.md#configuration-reference)).
 - **Anvil needs Terraform 1.7.** The minimum was 1.6. The server refuses to
   start with an older version, and every service's root module requires it.
 - **Removing an add-on keeps its data.** `anvil service addon remove` and
@@ -63,11 +73,11 @@ listed under **Breaking changes**.
   attached again. Check that they don't depend on a resource that gives the
   service access, because that would be kept too
   ([Kept data](docs/catalog-contract.md#kept-data)).
-- **Teams own their Cloud Run configuration.** With the Laratechs catalog's
-  gcp deployment, an apply no longer resets a service's memory, scaling or
-  other runtime settings. New services from the `go`, `python`, `rust` and
-  `typescript` templates keep them in a `service.yaml` in Cloud Run's own
-  format. It replaces `.github/runtime-env.yaml` and
+- **Teams own their Cloud Run configuration.** From the Laratechs catalog's
+  `v0.7.0`, applying its gcp deployment no longer resets a service's memory,
+  scaling or other runtime settings. New services from the `go`, `python`,
+  `rust` and `typescript` templates keep them in a `service.yaml` in Cloud
+  Run's own format. It replaces `.github/runtime-env.yaml` and
   `.github/runtime-secrets.txt`, which existing services can keep using
   ([Runtime configuration](docs/gcp.md#runtime-configuration)).
 - **An add-on's instance outputs hold no secrets.** Anvil records them in
@@ -119,7 +129,12 @@ listed under **Breaking changes**.
   empty line for a deployment without a console link. `anvil service list`
   has an ADDRESS column (the URL, or the address) and marks a stopped
   deployment `(stopped)`.
-
+- **Back up and restore the server's records.** An admin can save everything
+  the server stores to a file with `anvil cluster snapshot save FILE`, and
+  replace the records with `anvil cluster snapshot restore FILE`. The API has
+  `GET` and `PUT /v1/cluster/snapshot`. The file holds binding values and
+  add-on outputs, so keep it like a secret. It doesn't hold Terraform state
+  ([Backup and restore](docs/server.md#backup-and-restore)).
 - **Server metrics.** With `metrics { listen = "127.0.0.1:9464" }` (or
   `ANVIL_METRICS_LISTEN`), the server serves Prometheus metrics at
   `/metrics` on a listener of their own, over plain http and without
@@ -128,6 +143,13 @@ listed under **Breaking changes**.
   worker pool's queue and busy workers, API requests by route and status,
   and calls to GitHub and the identity provider by status
   ([Metrics](docs/server.md#metrics)).
+- **Traces.** With `tracing { endpoint = "http://tempo:4318" }` (or
+  `ANVIL_TRACING_ENDPOINT`), the server sends OpenTelemetry traces that follow
+  a request through its operation and Terraform. Log lines carry the trace's
+  ID. Traces are off by default ([Traces](docs/server.md#traces)).
+- **Services have an ID.** A service's `id` in the API stays the same for its
+  whole life. A service created again under the same name after a force delete
+  gets a new one. Its operations carry it as `resource_id`.
 - **`anvil.imported` in the catalog contract.** A definition can tell a
   service made by `anvil service import` from one created from a template,
   so its modules can leave an adopted repository's own files alone. A
@@ -161,6 +183,8 @@ listed under **Breaking changes**.
 
 ### Fixed
 
+- **Progress never shows more resources done than planned.** The CLI could
+  show a count like `9/6` during an apply that replaced a resource.
 - **The operation list filters by `retrying`.** `anvil operation list
   -state=retrying` and `?state=retrying` on the API were refused with a
   `400`, though `retrying` is an operation state. They now list the
