@@ -171,21 +171,32 @@ Some repositories can never be imported, such as Anvil's own. The server
 refuses their names whoever asks, and the message names the matching entry in
 [`github.reserved_repositories`](server.md#configuration-reference).
 
-Anvil never adds application code: your code stays as it is. It first shows
-what it will change, and you confirm by typing the service name:
+Anvil never adds application code. It adds only files that the repository
+lacks, and leaves the ones it already has as they are. Before it changes
+anything, it shows you:
 
-- the files Anvil manages (lint configuration, and for now the CI workflow)
-  that the repository already has, which Anvil's versions replace, and the
-  ones it adds;
-- the repository settings it manages differently, such as visibility and
-  merge options, with their current and new values.
+- The files it adds: the template's lint configuration, and the template's CI
+  workflow if the repository has no GitHub Actions workflow. Anvil adds them
+  once, and then they are yours.
+- `.github/anvil-ci.env`, which holds the variables Anvil sets for CI. This is
+  the one file Anvil keeps up to date, so don't edit it.
+- The repository settings it changes, such as visibility and merge options,
+  with their current and new values. The description is one of them: without
+  `-description`, Anvil replaces it with a generated one.
 
-The repository's description is one of those settings: without
-`-description` Anvil replaces it with a generated one, and the list shows it.
-Nothing changes before you confirm. `-confirm=orders` skips that prompt, but
-not the GitHub sign-in, so a script can't import a repository by itself.
+Type the service name to confirm. `-confirm=orders` skips that prompt, but not
+the GitHub sign-in, so a script can't import a repository by itself.
 
-Choose the template its kept-in-sync files come from with
+If the repository has its own workflow, it keeps its own CI, and the preview
+says so. Your workflow can read Anvil's variables from `.github/anvil-ci.env`,
+or as GitHub Actions variables. The import sets `ANVIL_IMAGE`, and a deployment
+adds more, such as `ANVIL_GCP_PROJECT` for [Cloud Run](gcp.md). Your workflow
+has to build and deploy the service with them.
+
+This is how the Laratechs catalog imports a repository. Another catalog may
+replace files that the repository already has. The preview lists those too.
+
+Choose the template the added files come from with
 `-option template=python` when it isn't the default. Afterwards it is an
 ordinary service: give it somewhere to run with `anvil service deploy`.
 Deleting it with `-force` deletes the repository, as for any service. A

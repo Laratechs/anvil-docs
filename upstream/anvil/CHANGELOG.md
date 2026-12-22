@@ -133,7 +133,13 @@ listed under **Breaking changes**.
   so its modules can leave an adopted repository's own files alone. A
   catalog that uses it sets `requires_anvil` to this release
   ([Importing](docs/catalog-contract.md#importing-an-existing-repository)).
-
+- **The import preview says what stays the same.** `anvil service import`
+  now says that files the repository already has stay as they are. If Anvil
+  adds no CI workflow, the preview also says that the repository keeps its own
+  CI, which can read Anvil's variables from `.github/anvil-ci.env`. If the
+  catalog would overwrite a file, the preview still lists it ([Bring an
+  existing repository under
+  Anvil](docs/cli.md#bring-an-existing-repository-under-anvil)).
 - **Reserved repositories.** `github.reserved_repositories` (or
   `ANVIL_GITHUB_RESERVED_REPOSITORIES`) lists the repositories that can
   never become services, by name or pattern. Creating or importing a

@@ -75,11 +75,17 @@ does. A create without it for a name an unmanaged repository has is a `409`
 that names the import command.
 
 `POST /v1/import-plans` says what that import would change, without
-changing or recording anything: `settings` lists attributes of the
-repository that would change (`resource`, `setting`, `from`, `to`, as JSON),
-`overwrites` the existing files Anvil's managed files would replace, and
-`adds` the managed files the repository lacks. A caller shows it before it
-confirms. A service made by import has `spec.imported`.
+changing or recording anything. An empty list is left out:
+
+- `settings`: the repository's attributes that would change, each with
+  `resource`, `setting`, `from` and `to`. The last two are JSON.
+- `adds`: the files Anvil would add, because the repository lacks them.
+- `overwrites`: the existing files Anvil would replace. The Laratechs catalog
+  adds only missing files, so it normally has none.
+
+The plan doesn't list the files that Anvil leaves as they are. Show the plan to
+the requester before you send the confirmed import. A service made by import
+has `spec.imported`.
 
 #### Proof from GitHub
 

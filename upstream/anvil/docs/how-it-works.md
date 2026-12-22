@@ -213,7 +213,7 @@ root-module `address` and, for a deployment's, the `cloud` provider.
    deployment's resources are destroyed and nothing of the service changes.
 2. It applies only the addresses the service definition lists in
    `lifecycle.archive_targets` (the repository, with `-target`). A full apply
-   would try to update managed files, which GitHub rejects on an archived
+   would try to commit files, which GitHub rejects on an archived
    repository.
 
 A restore runs a full apply, which unarchives the repository before touching

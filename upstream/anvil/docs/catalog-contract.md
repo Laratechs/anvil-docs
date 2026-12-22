@@ -582,13 +582,15 @@ that declares it, so such a catalog sets `requires_anvil` to that release.
   repository changes before that.
 - **No code is seeded.** The module's template arguments must be ignored once
   a repository exists, as the Laratechs catalog's `ignore_changes` does, so
-  the template's code never reaches an imported repository. Kept-in-sync
-  files still do: they are the managed files the plan lists.
+  the template's code never reaches an imported repository. The module can
+  still commit files of its own, and the plan lists them.
 - **`anvil.imported` says the repository was adopted.** It is `true` from
   the import on, so a module can tell an adopted repository from one it
-  created, and add only the files the repository lacks. Servers older than
-  the release that has it fail to plan a definition that reads it, so such
-  a catalog sets `requires_anvil` to that release.
+  created, and add only the files the repository lacks. The Laratechs catalog
+  does this, and adds its CI workflow only when the repository has none. Anvil
+  doesn't require it, but the plan shows any file the module would overwrite.
+  Servers older than the release that has it fail to plan a definition that
+  reads it, so such a catalog sets `requires_anvil` to that release.
 - **Import takes no deployment.** Give the service one afterwards, as for any
   service.
 - **Force delete destroys the imported repository,** as for any service:
