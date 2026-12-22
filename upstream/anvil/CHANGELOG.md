@@ -9,6 +9,14 @@ must adapt to, or that change what an existing service's Terraform plans.
 Other breaking changes, to the CLI, API or server configuration, are
 listed under **Breaking changes**.
 
+## v0.4.1 (2026-12-22)
+
+### Fixed
+
+- **A server on a Mac starts with a catalog from GitHub.** Git tried to save
+  the server's GitHub token in the macOS keychain, which could wait forever for
+  a person to answer. Anvil no longer lets git save the token.
+
 ## v0.4.0 (2026-12-22)
 
 ### Breaking changes
