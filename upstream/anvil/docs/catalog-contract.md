@@ -128,7 +128,7 @@ catalog {
   than every release and isn't checked.
 - **`terraform_version`**: a version constraint checked against the
   server's Terraform at load, and added to the generated root module's
-  `required_version` beside Anvil's own floor, `>= 1.6`, which always
+  `required_version` beside Anvil's own floor, `>= 1.7`, which always
   applies.
 - A constraint that doesn't parse is a load error.
 
@@ -491,7 +491,7 @@ root-module addresses.
 | --- | --- | --- |
 | `archive_targets` | service | While the service is archived, applies run with `-target` for each address only. |
 | `destroy_on_delete` | both | On force delete, Anvil removes every other address from state (forgotten, not destroyed), then applies a configuration with the providers and no components, which destroys the listed addresses. |
-| `stateful` | both | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before an archive or force delete; they never change what is applied. |
+| `stateful` | both, and add-ons | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before an archive or force delete. For a service or deployment they never change what is applied. For an add-on they are also what Anvil [keeps](#kept-data) when it is removed. |
 
 - **Archive** tears down every cloud's resources to save cost, using the
   same `destroy_on_delete` set as a force delete: Anvil forgets the rest
@@ -607,7 +607,7 @@ and `terraform.tfvars.json` into its work directory, then runs
   change.
 - Status blocks become outputs named `service` and `cloud_<provider>`;
   exports become `local.cloud_<provider>_exports`.
-- `required_version` is `>= 1.6`, plus the catalog's `terraform_version`
+- `required_version` is `>= 1.7`, plus the catalog's `terraform_version`
   when it declares one. The variables `anvil`, `settings`, `options` and
   `binding` are typed `any`; `binding` holds an entry only for clouds whose
   definition has a `binding { }` block.
@@ -640,7 +640,8 @@ platform-managed deployment, such as a database, which the platform team
 maintains in the catalog. Every service that attaches an add-on on one
 binding shares one **instance** of it, and each gets a **tenant** of its
 own on that instance. Anvil creates the instance when the first service
-attaches the add-on and destroys it when the last tenant is gone.
+attaches the add-on and destroys it when no service has a tenant or kept
+data on it.
 
 ```hcl
 addon "postgres" {
@@ -700,8 +701,10 @@ addon "postgres" {
   `instance`. It uses the service's and its deployment's providers
   without declaring them, and may not redeclare one. Its exports are
   merged into its deployment's, so CI gets them as repository variables.
-- **`lifecycle`** may only set `stateful`, addresses in the tenant.
-  Anvil destroys all of a tenant when it goes.
+- **`lifecycle`** may only set `stateful`, the addresses of the tenant's
+  resources that hold data. Anvil [keeps](#kept-data) them for a time when
+  the add-on is removed. Without `stateful`, removing the add-on destroys
+  the whole tenant at once.
 
 **Engine behaviour.**
 
@@ -722,16 +725,42 @@ addon "postgres" {
   the requests waiting for it fail with its error; repeating one retries
   the instance, as does a server restart.
 - A detach renders the tenant's providers without its components, so the
-  apply destroys it. A force delete destroys the tenant with the rest.
+  apply destroys the tenant, except the data it [keeps](#kept-data). An
+  undeploy detaches every add-on the same way. A force delete destroys the
+  tenant with the rest, and any kept data.
   Archiving a service with an add-on is refused: an archive would destroy
   the data, and a restore couldn't bring it back.
 - The instance's tenants are counted from service records, never stored:
   a service whose spec attaches the add-on while active, or whose status
-  records a tenant on it (one being destroyed, or partly applied). The
-  instance is applied when it isn't ready or the catalog changed, and
+  records a tenant on it (one being destroyed, or partly applied) or kept
+  data on it. The instance is applied when it isn't ready or the catalog changed, and
   destroyed when the count is zero. Before destroying it, Anvil marks it
   deleting and counts again, so a service attaching meanwhile is either
   counted or waits for a new instance.
+
+### Kept data
+
+When a service removes an add-on, Anvil keeps the tenant's `stateful` resources
+for 30 days (the server's `kept_data.retention`) and destroys the rest of the
+tenant. Attaching the add-on again on the same binding brings them back. When
+you write an add-on, keep this in mind:
+
+- **What the data depends on is kept too.** Anvil keeps every resource in the
+  tenant that a `stateful` one depends on. A database can't exist without the
+  role that owns it, for example, so the role is kept as well.
+- **Access must not be kept.** Put whatever gives the service access, such as an
+  IAM grant, in resources that the data doesn't depend on. They are destroyed
+  when the add-on is removed.
+- **Use `moved` blocks when you rename.** Kept data comes back at the addresses
+  it had. If you rename a component or a resource without a `moved` block,
+  attaching the add-on again destroys the data at the old address.
+- **The providers must still work.** Anvil deletes kept data with the current
+  catalog's providers for the add-on's tenant and its deployment, and without
+  any components.
+
+Kept data has a Terraform state of its own, with the prefix
+`anvil/kept/<service>/<instance>` beside the services' prefix.
+[How Anvil works](how-it-works.md#kept-data) describes the steps.
 
 ## Stopping a deployment (contract 4)
 

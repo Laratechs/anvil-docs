@@ -145,6 +145,41 @@ failure an apply would retry: a plan that fails fails its operation with
 `planning failed: ...`, and asking again plans again. The next apply renders
 the root module again, so a plan leaves nothing it depends on.
 
+## Kept data
+
+When someone removes an add-on, or undeploys the deployment it is attached to,
+Anvil doesn't destroy its data at once. It keeps the resources that hold data
+for 30 days and destroys the rest of the tenant. The catalog says which
+resources hold data (`stateful`), and Anvil also keeps the ones they depend on,
+such as the role that owns a database. An operator can change the 30 days with
+`kept_data.retention`.
+
+Kept data moves to a Terraform state of its own, so applying the service can't
+touch it. The service lists it under `status.kept_data`
+([API](api.md#kept-data)).
+
+1. **Removing the add-on.** Anvil copies the resources to the new state, records
+   them, and removes them from the service's state. It then applies the service,
+   which destroys what is left of the tenant. The data gets a date to be deleted
+   only when that apply succeeds. If a step fails, repeat the request and Anvil
+   carries on from there.
+2. **Attaching it again,** on the same binding. The request clears the date, so
+   the data can no longer be deleted. The apply moves the resources back to the
+   service's state and creates the rest of the tenant around them.
+3. **Deleting it on its date.** The server checks every minute for kept data
+   that is due, and queues a `purge-kept-data` operation requested by `anvil`.
+   The operation changes nothing else about the service, and the add-on can't be
+   attached until it ends. If it fails, the data stays on record with the error,
+   and Anvil tries again a day later.
+
+A failure can leave the resources in both states, but never in neither. When
+both have them, the service's own state is the one Anvil trusts. It checks that
+state before it deletes kept data, and refuses if the service still uses the
+resources.
+
+An add-on instance stays while any service has a tenant or kept data on it. A
+binding can't be deleted while kept data uses it.
+
 ## Archiving and deleting
 
 `anvil service delete NAME` shows what will happen and asks you to type the
@@ -162,6 +197,7 @@ root-module `address` and, for a deployment's, the `cloud` provider.
 | Cloud Run service | Deleted, with its images and service accounts, to save cost; restoring recreates it | Deleted, with its images and service accounts |
 | A cloud of its own (a self-managed deployment) | Refused: restoring couldn't bring back what the team built there | Deleted, with everything in it, after a warning |
 | Add-on tenant | Refused: restoring couldn't bring the data back | Deleted, with its data |
+| [Kept data](#kept-data) of a removed add-on | Kept, and still deleted on its date | Deleted |
 | AWS account | Refused while the service has one; the platform team decommissions it first | Refused, likewise |
 | Anvil record | Kept, phase `archived`, with its deployment | Removed, with a tombstone of who deleted it; the name can be reused |
 | Undo | `anvil service create` with the same name restores it and recreates its deployment | None |
@@ -195,7 +231,7 @@ service's `status.leaving`, and the next apply:
    keeping the service's resources and its add-on tenants in state.
 2. Applies the service without a deployment. The tenants of the add-ons that
    were attached are no longer in the configuration, so Terraform destroys
-   them, and an add-on instance goes with its last tenant.
+   them, except the data Anvil [keeps](#kept-data).
 
 A failed undeploy leaves `status.leaving` set, and repeating the request
 retries it; until it succeeds the service can't be deployed again, and a

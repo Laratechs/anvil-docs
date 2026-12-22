@@ -16,6 +16,12 @@ workers  = 4                # ANVIL_WORKERS: Terraform applies run at once
 #   retention = "2160h" # ANVIL_OPERATION_RETENTION: 90 days; "0" keeps them forever
 # }
 
+# How long the data of a removed add-on is kept before Anvil deletes it
+# (docs/how-it-works.md#kept-data).
+# kept_data {
+#   retention = "720h" # ANVIL_KEPT_DATA_RETENTION: 30 days. Must be longer than 0
+# }
+
 # Serve https with this certificate and key (docs/server.md#serve-over-https).
 # Without this block the server serves plain http, so engineers can only sign
 # in from the same machine or through a proxy that terminates TLS.

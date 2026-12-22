@@ -102,11 +102,16 @@ of them rather than a wrapper around them.
     password.
   - The instance has a record and a Terraform state of its own; each tenant
     stays in its service's state. Anvil creates the instance with the first
-    tenant and deletes it with the last, counting tenants from service records
-    rather than storing a count.
+    tenant and deletes it with the last tenant or kept data, counting them from
+    service records rather than storing a count.
   - Archiving a service with an add-on is refused, since a restore couldn't
-    bring the data back. A force delete or a detach deletes the tenant and says
-    so.
+    bring the data back. A force delete deletes the tenant and says so.
+  - Removing an add-on, or undeploying, [keeps its
+    data](how-it-works.md#kept-data) for 30 days. Services have no owner, so any
+    developer can remove any service's add-on. That is safe because any
+    developer can also undo it, so nobody has to approve it.
+  - Kept data has a Terraform state of its own. If it stayed in the service's
+    state, every apply of the service would have to avoid destroying it.
   - Self-managed services build their own.
 
 ## Known limitations
@@ -175,8 +180,13 @@ of them rather than a wrapper around them.
   provider's API alone can't keep one tenant out of another's database. The
   server needs network access to each instance.
 - **Add-on instances aren't migrated.** An instance keeps the binding revision
-  it was created with until its last tenant leaves; nothing moves it to a newer
-  one.
+  it was created with until its last tenant and kept data are gone. Nothing
+  moves it to a newer one.
+- **Kept data can't be deleted early on its own.** Only force deleting the
+  service deletes it before its date. Until then its add-on instance keeps
+  running, at its usual cost.
+- **Undeploying destroys the deployment's own data.** Only the data in its
+  add-ons is kept.
 - **AWS is off.** The catalog keeps its AWS account definition, but Anvil
   offers it only while an aws binding exists, and none should be created until
   AWS is taken up again.

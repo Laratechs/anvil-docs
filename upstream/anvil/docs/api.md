@@ -142,11 +142,12 @@ the deployment its catalog offers for the type; none, or several, is a `400`.
   request for another type, or another deployment, is a `409`.
 - `DELETE` on the deployment route removes the deployment and keeps the
   service and its repository. Like a delete, it needs `confirm` repeating the
-  service name, and it deletes what a force delete would of the deployment: a
-  self-managed deployment's whole cloud with everything in it, and the
-  tenants of its add-ons. Afterwards the service can be deployed again, of
-  either type. It is idempotent, and repeating it after a failure retries;
-  until it succeeds, a request for a deployment is a `409`.
+  service name. It deletes what a force delete would of the deployment, which
+  for a self-managed one is the whole cloud with everything in it. Its add-ons
+  are detached, which keeps their data for a time ([Kept data](#kept-data)).
+  Afterwards the service can be deployed again, of either type. The request is
+  idempotent, and repeating it after a failure retries. Until it succeeds, a
+  request for a deployment is a `409`.
 - Archiving a service whose deployment is self-managed and can be deleted is a
   `409`: only `force=true` deletes its cloud.
 
@@ -184,9 +185,9 @@ gets a tenant.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `POST /v1/services/{name}/addons/{addon}` | `{"options"?}` | `200` if unchanged, `202` operation queued, `409` for a service without a platform-managed deployment the add-on attaches to |
+| `POST /v1/services/{name}/addons/{addon}` | `{"options"?}` | `200` if unchanged, `202` operation queued, `409` for a service without a platform-managed deployment the add-on attaches to, or when [kept data](#kept-data) prevents it |
 | `DELETE /v1/services/{name}/addons/{addon}?confirm={name}` | | `200` if unchanged (including an add-on the service doesn't have), `202` operation queued |
-| `GET /v1/addons` | | `200` `{"addons": [...]}`: each add-on's `name`, `title`, `deployments` and `instances` |
+| `GET /v1/addons` | | `200` `{"addons": [...], "kept_data_retention": "720h0m0s"}`: each add-on's `name`, `title`, `deployments` and `instances` |
 
 - `spec.options` holds the options chosen for the service itself, and
   `spec.cloud_options` those chosen for its deployment, by the
@@ -206,12 +207,43 @@ gets a tenant.
 - The first attach waits for the instance to be created. Meanwhile the
   operation's step is `waiting` and the service's `Reconciling` condition has
   reason `WaitingForAddon`.
-- A detach destroys the tenant and its data, so it needs `confirm`. Archiving
-  a service with an add-on is a `409`.
+- A detach destroys the tenant and keeps its data for a time, so it needs
+  `confirm` ([Kept data](#kept-data)). Archiving a service with an add-on is a
+  `409`.
 - In `GET /v1/addons`, each instance has `name` (`<addon>-<binding>`),
   `resource_name`, `deployment`, `binding`, `phase` (`provisioning`, `ready`,
-  `failed`, `deleting`), `message` and `tenants`, counted from the services
-  now. Its outputs are not shown.
+  `failed`, `deleting`) and `message`. `tenants` names the services that use it
+  now, and `kept_data_services` those whose kept data it still holds. Its
+  outputs are not shown.
+
+### Kept data
+
+After an add-on is detached, `status.kept_data` on the service lists the data
+Anvil keeps, one entry for each add-on instance:
+
+| Field | Meaning |
+| --- | --- |
+| `addon`, `instance` | The add-on, and the shared instance the data is on |
+| `deployment`, `binding` | The deployment the add-on was attached to, and its binding revision |
+| `options` | The options the add-on had |
+| `resources` | The Terraform addresses of what is kept |
+| `detached_at` | When the add-on was detached |
+| `delete_at` | When Anvil deletes the data. Absent while a detach or a new attach is unfinished, and then the data isn't deleted |
+| `purge_operation` | The operation that is deleting the data, while there is one |
+| `purge_error`, `purge_failed_at` | Why and when the last attempt to delete it failed. Anvil tries again a day later |
+
+Attaching the add-on again on the same binding uses the kept data. It starts
+from the options the add-on had, and options in the request replace them. An
+immutable option can't change, so asking for another value is a `409`.
+
+An attach is also a `409` in two cases, and the error names the command to run:
+
+- Anvil is already deleting the data. Wait for the operation, then attach the
+  add-on again, which starts empty.
+- An earlier detach on another binding hasn't finished. Finish it first.
+
+`kept_data_retention` in `GET /v1/addons` is how long the data of an add-on
+detached now would be kept, as a duration such as `720h0m0s`.
 
 ## Operations
 
@@ -267,10 +299,12 @@ may read them.
   stored service's last operation is kept however old.
 
 An operation's `kind` says what the request did: `create` (a new service),
-`import` (a new service from an existing repository), `update` (a create on
-an active service), `restore` (a create on an archived one), `deploy`,
-`undeploy`, `stop`, `start`, `migrate`, `archive`, `delete` (a force delete), `attach-addon`,
-`detach-addon` and `plan` (see [Plans](#plans)). It is absent from operations recorded before kinds
+`import` (a new service from an existing repository), `update` (a create on an
+active service), `restore` (a create on an archived one), `deploy`, `undeploy`,
+`stop`, `start`, `migrate`, `archive`, `delete` (a force delete),
+`attach-addon`, `detach-addon`, `plan` (see [Plans](#plans)) and
+`purge-kept-data` (Anvil deleting [kept data](#kept-data) on its date, with
+`anvil` as `requested_by`). It is absent from operations recorded before kinds
 existed.
 
 ### Plans

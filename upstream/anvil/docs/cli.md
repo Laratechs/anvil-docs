@@ -230,13 +230,22 @@ anvil service undeploy orders    # keeps the service and its repository
 ```
 
 This deletes the deployment's resources as `anvil service delete -force`
-does: a Cloud Run service with its images, the tenants of any add-ons
-attached to it with their data, and for a self-managed deployment the whole
-cloud, such as a project, with everything your team built in it. Anvil lists
-what goes, naming the resources that hold data, and asks you to type the
-service name. Afterwards the service has no deployment and can be deployed
-again, of either type. A service with no deployment is left as it is, and
-repeating the command after a failure retries it.
+does: a Cloud Run service with its images, and for a self-managed deployment
+the whole cloud, such as a project, with everything your team built in it.
+Anvil lists what will be deleted, naming the resources that hold data, and asks
+you to type the service name.
+
+What happens to the data depends on where it is:
+
+- **Kept for 30 days:** data in the add-ons attached to the deployment, such as
+  a PostgreSQL database. To get it back, deploy the service again on the same
+  binding and attach the add-on again ([Remove an add-on](#remove-an-add-on)).
+- **Destroyed at once:** the deployment's own data, such as its images, a VM's
+  disk, or anything in a project of the service's own.
+
+Afterwards the service has no deployment and can be deployed again, of either
+type. A service with no deployment is left as it is, and repeating the command
+after a failure retries it.
 
 ## Stop and start a deployment
 
@@ -269,13 +278,43 @@ instance (per binding) and gets a tenant of its own on it.
 ```
 anvil addon list                           # add-ons, their shared instances and tenants
 anvil service addon add postgres orders
-anvil service addon remove postgres orders # deletes the tenant and its data
+anvil service addon remove postgres orders # keeps its data for 30 days
 ```
 
 The first service to attach an add-on waits for the instance, which can take
-several minutes. The last one to remove it takes the instance with it. A
-service with an add-on can't be archived: remove the add-on first, or delete
-the service with `-force`, which names the data that goes.
+several minutes. A service with an add-on can't be archived. Remove the add-on
+first, or delete the service with `-force`, which names the data that is lost.
+
+### Remove an add-on
+
+`anvil service addon remove` takes away the service's access to the add-on, but
+doesn't delete its data right away. Anvil keeps the data for 30 days, unless
+[the server is configured](server.md#configuration-reference) otherwise. This
+is called **kept data**, and `anvil service get` shows it with the date it will
+be deleted.
+
+**To get the data back,** attach the add-on again before that date. Any
+developer can do it:
+
+```
+anvil service addon add postgres orders
+```
+
+The add-on comes back with its data and the options it had. The service must be
+deployed on the same binding as before. On another binding the add-on starts
+empty, with a warning, and the kept data is still deleted on its date.
+
+**After that date** Anvil deletes the data, which can't be undone. The deletion
+shows in `anvil operation list` as `purge-kept-data`, requested by `anvil`. If
+it fails, `anvil service get` shows the error and Anvil tries again a day later.
+
+**If removing the add-on fails,** `anvil service get` shows the removal as
+unfinished, with the command to repeat. Anvil never deletes the data of an
+unfinished removal.
+
+The shared instance is deleted once no service has a tenant or kept data on it.
+If the catalog doesn't say which of an add-on's resources hold data, nothing is
+kept and the whole tenant is deleted at once.
 
 ## Look at what you have
 
@@ -383,13 +422,14 @@ anvil operation list -kind=archive -json
 Every change to a service is an operation, kept as its change log. The list
 shows each one's ID, kind (`create`, `import`, `update`, `restore`, `deploy`,
 `undeploy`, `stop`, `start`, `migrate`, `archive`, `delete`, `attach-addon`,
-`detach-addon` or `plan`), service, state, who asked, when, and the first line of its
-error. It shows the 20 newest; `-limit` shows more. A finished operation is
-kept for 90 days by default (`operations.retention` in
+`detach-addon`, `plan` or `purge-kept-data`), service, state, who asked, when,
+and the first line of its error. It shows the 20 newest; `-limit` shows more. A
+finished operation is kept for 90 days by default (`operations.retention` in
 [the server's configuration](server.md#configuration-reference)), and a
-service's most recent operation is kept however old. The operations of a service deleted for good are not
-listed, and operations from before Anvil recorded kinds show `-` as their
-kind. `anvil operation get ID` shows one in full.
+service's most recent operation is kept however old. The operations of a
+service deleted for good are not listed, and operations from before Anvil
+recorded kinds show `-` as their kind. `anvil operation get ID` shows one in
+full.
 
 ## Archive, restore and delete
 
@@ -400,7 +440,9 @@ anvil service delete -force orders   # delete the repository and everything Anvi
 ```
 
 Both ask you to type the service name first, after listing what will happen
-and which resources hold data that is lost. What each one removes is in
+and which resources hold data that is lost. An archive doesn't change when
+[kept data](#remove-an-add-on) is deleted, and `-force` deletes it at once. What
+each one removes is in
 [Archiving and deleting](how-it-works.md#archiving-and-deleting).
 
 ## For platform engineers
@@ -414,7 +456,7 @@ anvil binding create -provider=gcp -set project_id=example-services -set workloa
 anvil binding update -set region=europe-west1 gcp-shared   # a new revision; existing deployments keep theirs
 anvil binding list
 anvil binding get -revision=1 gcp-shared
-anvil binding delete gcp-shared                            # refused while a deployment uses any revision
+anvil binding delete gcp-shared                            # refused while a deployment or kept data uses any revision
 anvil service list                                         # the BINDING column marks services behind their binding
 anvil service plan -binding=latest orders                  # preview that move first
 anvil service migrate orders                               # move one service to the binding's latest revision

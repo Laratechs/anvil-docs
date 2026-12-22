@@ -426,7 +426,8 @@ deployed service with a record hasn't been tried.
 PostgreSQL database. This is the catalog's `addon "postgres"` (catalog
 contract 3). Services on one gcp binding share a Cloud SQL instance in
 the shared project, which Anvil creates when the first service attaches
-the add-on (several minutes) and deletes when the last one removes it.
+the add-on (several minutes) and deletes when no service has a database
+or [kept data](how-it-works.md#kept-data) on it.
 Each service gets a database named after it, owned by its runtime
 identity (`run-<service>`), which logs in with IAM database
 authentication: no password exists, and no other service can connect to
@@ -469,11 +470,13 @@ connection name), `ANVIL_DB_NAME` and `ANVIL_DB_USER`; the service
 connects with a Cloud SQL connector as its runtime identity, with IAM
 authentication enabled.
 
-**Deleting.** `anvil service addon remove postgres NAME` and
-`anvil service delete -force NAME` drop the service's database with its
-data, after a warning and the service name. PostgreSQL won't drop a
-database with open connections, so stop the service's connections first,
-or retry the request once they're gone. Archiving a service with the
+**Deleting.** `anvil service addon remove postgres NAME` takes away the
+service's access and [keeps](how-it-works.md#kept-data) its database for
+30 days, with the role that owns it. Then Anvil drops both.
+`anvil service delete -force NAME` drops them at once, after you type the
+service name. PostgreSQL won't drop a database with open connections, so
+stop the service's connections before a force delete, or repeat it once
+they're gone. Archiving a service with the
 add-on is refused. The instance has backups, which go with it.
 
 This definition has been tested with mock providers only; apply it in a

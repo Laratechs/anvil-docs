@@ -13,7 +13,7 @@ Where a service runs, if anywhere. It is either **platform-managed**, on the pla
 _Avoid_: Environment, cloud (for a platform-managed deployment)
 
 **Stopped**:
-A deployment whose compute is off, as asked with `anvil service stop`. Stopping keeps everything except the compute: its disk, its static address and its identities, so starting it again brings back the same data at the same address. Only a deployment whose catalog definition supports it can stop. **Undeploying** is the destructive action: it deletes the deployment's resources, data included, whether it is stopped or running.
+A deployment whose compute is off, as asked with `anvil service stop`. Stopping keeps everything except the compute: its disk, its static address and its identities, so starting it again brings back the same data at the same address. Only a deployment whose catalog definition supports it can stop. **Undeploying** is the destructive action: it deletes the deployment's resources, its own data included, whether it is stopped or running. The data in its add-ons becomes **kept data**.
 _Avoid_: Paused, suspended, scaled to zero, "delete" for a stop
 
 **Platform**:
@@ -29,12 +29,16 @@ Extra infrastructure a service adds to its platform-managed deployment, such as 
 _Avoid_: Plugin, extension, service (for an add-on)
 
 **Add-on instance**:
-The infrastructure every service that attaches an add-on on one cloud binding shares, such as a database server. Anvil creates it when the first service attaches the add-on, and deletes it when the last tenant is gone.
+The infrastructure every service that attaches an add-on on one cloud binding shares, such as a database server. Anvil creates it when the first service attaches the add-on, and deletes it when no tenant or kept data is left on it.
 _Avoid_: Shared instance (in names), cluster, server
 
 **Tenant**:
-What one service gets on an add-on instance, such as a database and a user only its runtime identity can use. It lives in the service's own state; removing the add-on or force deleting the service deletes it, with its data.
+What one service gets on an add-on instance, such as a database and a user only its runtime identity can use. It lives in the service's own state. Removing the add-on deletes it, except for its **kept data**. Force deleting the service deletes all of it.
 _Avoid_: Database (for the tenant as a whole), slot
+
+**Kept data**:
+What Anvil keeps of a tenant after its add-on is removed or its deployment is undeployed: the resources that hold data and what they depend on, for 30 days by default. Attaching the add-on again on the same binding brings it back. Otherwise Anvil deletes it on its date, which is called a **purge**.
+_Avoid_: Tombstone (the record of a force-deleted service), backup, orphan, soft delete
 
 **Cloud binding**:
 Where a deployment lands: the platform's project, region and Workload Identity provider, or where new clouds are created. The platform team (the operator) manages bindings in Anvil; the catalog declares what each deployment's binding carries. Bindings are versioned: a change is a new revision, and each deployment keeps the revision it was created with, so changing a binding never moves existing deployments. The platform team moves a service to the latest revision by migrating it, one service at a time.

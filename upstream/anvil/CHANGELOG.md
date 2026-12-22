@@ -24,6 +24,12 @@ listed under **Breaking changes**.
   which you follow with `GET /v1/operations/{id}?wait=DURATION`. An error
   body no longer carries `service`. A `team` in a body is refused like any
   other unknown field, and `?team=` on the list is ignored.
+- **Anvil needs Terraform 1.7.** The minimum was 1.6. The server refuses to
+  start with an older version, and every service's root module requires it.
+- **Removing an add-on keeps its data.** `anvil service addon remove` and
+  `anvil service undeploy` used to destroy an add-on's data at once. They now
+  keep it for 30 days, and the add-on's shared instance keeps running for as
+  long. To delete the data at once, force delete the service.
 - **A moved catalog tag stops the server.** The server records the commit a
   catalog tag names when it first fetches it. If the tag later names
   another commit, the server refuses to start, naming both, instead of
@@ -51,6 +57,12 @@ listed under **Breaking changes**.
 
 ### Breaking catalog changes
 
+- **An add-on's `stateful` resources are kept when it is removed.** Until now
+  Anvil only named them in warnings. It now keeps them for a time, with the
+  tenant resources they depend on, and brings them back if the add-on is
+  attached again. Check that they don't depend on a resource that gives the
+  service access, because that would be kept too
+  ([Kept data](docs/catalog-contract.md#kept-data)).
 - **An add-on's instance outputs hold no secrets.** Anvil records them in
   plaintext and writes them into each tenant's Terraform variables, so the
   contract now forbids a secret there: the instance stores it where the
@@ -61,6 +73,16 @@ listed under **Breaking changes**.
 
 ### Added
 
+- **Get a removed add-on's data back.** Any developer can attach the add-on
+  again within 30 days, on the same binding, and it comes back with its data
+  and options. `anvil service get` shows the kept data and when it will be
+  deleted. On that date Anvil deletes it, as a `purge-kept-data` operation
+  requested by `anvil` ([Remove an add-on](docs/cli.md#remove-an-add-on)).
+
+  To change the 30 days, set `kept_data { retention = "720h" }` or
+  `ANVIL_KEPT_DATA_RETENTION`. In the API, services have `status.kept_data`, and
+  `GET /v1/addons` has `kept_data_retention` and, for each instance,
+  `kept_data_services` ([Kept data](docs/api.md#kept-data)).
 - **Stop and start a deployment.** `anvil service stop NAME` turns off the
   compute of a service's deployment and keeps everything else, such as its
   disk and address. `anvil service start NAME` turns it back on. The API
