@@ -43,7 +43,7 @@ takes is one of these requests.
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `POST /v1/services` | `{"name","description"?,"type"?,"deployment"?,"options"?,"binding"?,"import"?}` | `200` service if unchanged, `202` operation queued |
-| `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `403` without a GitHub token that proves the requester is an admin of the repository, `409` if there is no such repository or the name is already a service, `502` if Terraform couldn't plan |
+| `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `403` without a GitHub token that proves the requester is an admin of the repository, `409` if the name is already a service, `502` if Terraform couldn't plan |
 | `GET /v1/services` | | `200` `{"services": [...]}` |
 | `GET /v1/services/{name}` | | `200` service, with an `ETag` |
 | `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued |
@@ -68,9 +68,8 @@ only under `status`: the repository and image in `status.repository_url` and
 `"import": true` on `POST /v1/services` makes the service from the
 repository that already has its name, instead of creating one from a
 template, and adopts it into the service's Terraform state. It takes no
-deployment (`400`), is a `409` when there is no such repository, when the
-name is already a service made from a template, or when the server's
-catalog declares nothing to import, and needs `?confirm={name}`, as a delete
+deployment (`400`), is a `409` when the name is already a service made from a
+template or when the server's catalog declares nothing to import, and needs `?confirm={name}`, as a delete
 does. A create without it for a name an unmanaged repository has is a `409`
 that names the import command.
 

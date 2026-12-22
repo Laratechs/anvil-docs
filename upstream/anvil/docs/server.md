@@ -256,9 +256,11 @@ join its own trace.
 | Span | What it is |
 | --- | --- |
 | `POST /v1/services`, ... | An API request, named by its route. `/healthz` isn't traced |
+| `GET /v1/operations/{id} (long poll)` | A request with `?wait`, which takes as long as the change it waits for. Leave it out of latency panels and alerts |
 | `reconcile service` | One apply attempt, or a teardown |
 | `plan service` | One plan |
 | `reconcile instance` | Creating, updating or destroying an add-on's shared instance. It starts a trace of its own |
+| `wait for terraform init` | Waiting for another `terraform init` to finish, since the server runs one at a time |
 | `terraform init`, `terraform apply`, ... | Each terraform command. Calls to a cloud happen inside it |
 | `github GET`, `identity_provider GET`, ... | Each request Anvil made itself |
 

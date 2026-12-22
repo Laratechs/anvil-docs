@@ -10,6 +10,7 @@ cheap layers run on every change.
 | [Unit tests](#unit-tests) | Anvil's own logic: merge rules, lifecycle, the request pipeline, the API, configuration | Fakes for GitHub and Terraform | `go test ./...`, every change |
 | [Contract tests](#contract-tests) | Anvil's side of the [catalog contract](catalog-contract.md): the root modules it generates really apply | Real Terraform, a fixture catalog with no providers | `go test ./...`, every change |
 | [Catalog content tests](#testing-a-catalog) | What a catalog's definitions build | `anvil catalog render`, real providers, mocked | The catalog's `tests/run.sh`; Anvil's CI on every change and nightly |
+| [Request budgets](#request-budgets) | How often a request, or an import's plan, waits for GitHub | A fake GitHub that counts calls; a catalog with the real GitHub provider | `go test ./...`, every change; with `ANVIL_BUDGET_CATALOG`, when a catalog or the import changes |
 | [Validation harness](#validation-harness) | User workflows end to end | The real binary, Terraform, GitHub and clouds | `ANVIL_E2E=1`, before landing a change to something a user does |
 
 ## Principles
@@ -79,6 +80,33 @@ is released.
 
 To run a catalog against the real thing, point the validation harness at
 it with `ANVIL_E2E_CATALOG` (see below).
+
+## Request budgets
+
+Each call to GitHub takes 100 to 300 ms, and calls made one after another add
+up while someone waits. Two tests hold them to a budget. They count calls
+instead of measuring time, so they give the same answer on any machine, and a
+failure lists the calls.
+
+- **`TestRouteBudgets`** (`internal/api`) sends a request to every API route and
+  counts the round trips to GitHub it waits for. Calls made at the same time
+  are one round trip. A new route fails the test until it has a budget.
+- **`TestImportPlanBudget`** (`internal/provision`) plans imports with a real
+  catalog and the real GitHub provider, which makes its calls one at a time. An
+  import may make four calls, and one more for each file it adds. A catalog's
+  own tests mock the provider, so they can't see this. The test needs a
+  catalog's directory:
+
+  ```
+  ANVIL_BUDGET_CATALOG=../anvil-catalog go test ./internal/provision -run TestImportPlanBudget
+  ```
+
+  Anvil's CI runs it against the same catalog versions as the catalog's own
+  tests. It skips `v0.7.0`, which is over the budget. Set
+  `TF_PLUGIN_CACHE_DIR` to keep the provider between runs.
+
+When a budget fails, make the calls together, or drop one whose answer another
+call already gives. Raise it only when the request can't do without the wait.
 
 ## Validation harness
 

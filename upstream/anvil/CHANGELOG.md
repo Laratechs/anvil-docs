@@ -9,6 +9,19 @@ must adapt to, or that change what an existing service's Terraform plans.
 Other breaking changes, to the CLI, API or server configuration, are
 listed under **Breaking changes**.
 
+## Unreleased
+
+### Changed
+
+- **Importing a repository asks GitHub for less.** `POST /v1/import-plans` and
+  an import on `POST /v1/services` make their calls to GitHub together instead
+  of one after another. Most of a preview's time is the catalog's own calls,
+  so upgrade the catalog too, to the first release after `v0.7.0`.
+- **Long polls have their own span name.** A request with `?wait` is traced as
+  `GET /v1/operations/{id} (long poll)`, so the time it waits no longer counts
+  as the route's latency. Update dashboards that select the old name.
+  Waiting for another `terraform init` is now a span too.
+
 ## v0.4.1 (2026-12-22)
 
 ### Fixed
