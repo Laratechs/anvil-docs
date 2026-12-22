@@ -132,9 +132,10 @@ of them rather than a wrapper around them.
 - **Cloud Run.** Services are public (anyone with the URL can call them) unless
   they choose `-option public=false` or the operator sets `cloud_gcp.public` to
   `false`. Their runtime account reads only secrets named `<service>-*`,
-  whose values never pass through Anvil, and environment variables are
-  committed in the service's repository for CI to deploy; other settings
-  than the image and environment are Anvil's. See
+  whose values never pass through Anvil. The team decides how its service
+  runs, in a Cloud Run service YAML that its CI deploys. Anvil manages only
+  that the service exists, its name, runtime identity, ingress and labels,
+  and whether it is public. See
   [Running services on Cloud Run](gcp.md#known-limitations) and
   [Cloud Run setup](gcp-setup.md#known-limitations).
 - **No branch protection.** Service repositories get no branch protection or

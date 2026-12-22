@@ -63,6 +63,13 @@ listed under **Breaking changes**.
   attached again. Check that they don't depend on a resource that gives the
   service access, because that would be kept too
   ([Kept data](docs/catalog-contract.md#kept-data)).
+- **Teams own their Cloud Run configuration.** With the Laratechs catalog's
+  gcp deployment, an apply no longer resets a service's memory, scaling or
+  other runtime settings. New services from the `go`, `python`, `rust` and
+  `typescript` templates keep them in a `service.yaml` in Cloud Run's own
+  format. It replaces `.github/runtime-env.yaml` and
+  `.github/runtime-secrets.txt`, which existing services can keep using
+  ([Runtime configuration](docs/gcp.md#runtime-configuration)).
 - **An add-on's instance outputs hold no secrets.** Anvil records them in
   plaintext and writes them into each tenant's Terraform variables, so the
   contract now forbids a secret there: the instance stores it where the

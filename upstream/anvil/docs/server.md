@@ -385,8 +385,7 @@ the file and line).
 
 ```hcl
 settings "service" {
-  registry     = "ghcr.io/laratechs"
-  template_ref = "main"
+  registry = "ghcr.io/laratechs"
 }
 
 settings "cloud_gcp" {

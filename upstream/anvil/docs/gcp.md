@@ -78,8 +78,10 @@ the team's after that) has two jobs that
 run on pushes to `main`. `push` runs when `ANVIL_GCP_IMAGE` is set: it
 exchanges the workflow's GitHub OIDC token for the `ci-<service>`
 identity and pushes the image to `ANVIL_GCP_IMAGE`. `deploy` needs it and
-runs when `ANVIL_GCP_SERVICE` is set: it deploys that digest with
-`gcloud run deploy`, and puts the URL in the run's summary. A service
+runs when `ANVIL_GCP_SERVICE` is set: it adds that image's digest to the
+repository's `service.yaml` ([Runtime
+configuration](#runtime-configuration)), applies the result with `gcloud run
+services replace`, and puts the URL in the run's summary. A service
 with a project of its own gets `push` only
 ([Self-managed projects](gcp-setup.md#self-managed-projects)). The image
 is built once, by the `build` job, and kept as a run artifact: `push`
@@ -98,27 +100,57 @@ service's `ci_commit` status, which the CLI follows.
 
 ## Runtime configuration
 
-A service's environment variables and secrets are committed in its own
-repository, and the `deploy` job sets them on every deploy. Anvil stays out
-of rollouts: it grants access and never sees a value.
+The team decides how its service runs on Cloud Run, in a `service.yaml` file
+in the service's repository. The file is a standard [Cloud Run service
+YAML](https://docs.cloud.google.com/run/docs/reference/yaml/v1), and the
+`deploy` job applies it on every deploy. An Anvil apply leaves those settings
+alone, with [one exception](#known-limitations).
 
-- **Environment variables** go in `.github/runtime-env.yaml`, as
-  `KEY: value` lines. Don't put secrets in it.
-- **Secrets** are Secret Manager secrets in the shared project whose names
-  start with the service's name (`orders-db-password` for `orders`).
-  `run-orders` can read those and no others. `.github/runtime-secrets.txt`
-  maps each to an environment variable, one `ENV_VAR=secret-name:version`
-  per line (`#` starts a comment):
+| Managed by | Settings |
+| --- | --- |
+| The team, in `service.yaml` | Memory and CPU, minimum and maximum instances, concurrency, timeout, probes, environment variables, secrets, volumes, sidecars, networking, and any other setting Cloud Run offers |
+| Anvil | The service's existence and name, the service account it runs as (`run-orders`), whether it is [public or private](#public-or-private), its ingress, and the `managed-by` and `anvil-service` labels |
 
-  ```
-  DB_PASSWORD=orders-db-password:latest
-  ```
+To change a setting, copy its YAML from Google's documentation into
+`service.yaml` and merge. For example, these lines give `orders` 1 GiB of
+memory, an environment variable and a secret:
 
-The deploy sets exactly what the files say, so removing a line (or a file)
-removes the variable from the next revision. Cloud Run only starts a
-revision whose runtime identity can read every secret it references, so a
-deploy that names a missing secret, or one that isn't named `orders-*`,
-fails and the earlier revision keeps serving.
+```yaml
+spec:
+  template:
+    spec:
+      containers:
+        - image: IMAGE # CI replaces IMAGE with the image it built
+          resources:
+            limits:
+              memory: 1Gi
+          env:
+            - name: LOG_LEVEL
+              value: debug
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: orders-db-password # the secret's name
+                  key: latest # the secret's version
+```
+
+The template's README has a complete file, which also keeps one instance
+always running.
+
+Each deploy replaces the service's whole configuration. A setting you remove
+from `service.yaml` goes back to Cloud Run's default, and a change made with
+`gcloud` lasts only until the next deploy. The `deploy` job keeps the settings
+Anvil manages by copying them from the running service, so leave them out of
+the file. If you write your own workflow with `gcloud run services replace`,
+copy them the same way.
+
+### Secrets
+
+Secrets live in Secret Manager in the shared project, never in the
+repository. A secret's name must start with the service's name and a
+hyphen, such as `orders-db-password` for `orders`. `run-orders` can read those
+secrets and no others. A deploy that refers to a missing secret, or to one with
+another name, fails, and the earlier revision keeps serving.
 
 Writing a secret is the team's own step, with `gcloud`, so a value never
 passes through Anvil or the repository:
@@ -132,6 +164,25 @@ printf %s "$NEW_VALUE" | gcloud secrets versions add orders-db-password --data-f
 Creating and adding versions needs access to the shared project's Secret
 Manager, which is granted outside Anvil. A `latest` reference picks up a
 new version on the next deploy; pin a number to control when it changes.
+
+### Services without a service.yaml
+
+A service created before its template had a `service.yaml` keeps its Cloud Run
+settings in three places:
+
+- `.github/runtime-env.yaml` holds environment variables, as `KEY: value`
+  lines.
+- `.github/runtime-secrets.txt` maps environment variables to secrets, as
+  `ENV_VAR=secret-name:version` lines.
+- Flags on the `gcloud run deploy` command in `.github/workflows/ci.yml` set
+  everything else, such as `--memory=1Gi`.
+
+Anvil leaves these settings alone too. To move a service to `service.yaml`:
+
+1. Copy `service.yaml` and the `deploy` job in `.github/workflows/ci.yml` from
+   the service's template, such as `Laratechs/anvil-template-go`.
+2. Add the service's settings to `service.yaml`.
+3. Delete the two `.github/runtime-*` files.
 
 ## Seeing a service
 
@@ -160,6 +211,9 @@ gh run view RUN_ID --repo Laratechs/orders             # its jobs, with their ID
 gh run rerun RUN_ID --repo Laratechs/orders --job JOB_ID   # re-run its deploy job
 ```
 
+The re-run applies the `service.yaml` of the commit it ran for, so settings
+go back with the image.
+
 The re-run reuses the earlier run's build, so nothing is rebuilt, and it
 deploys with the same `ci-<service>` identity, so it needs no access to
 the shared project. Nothing pins the old version: the next push to
@@ -175,9 +229,18 @@ Artifact Registry repository.
   Actions runs with your GitHub token. If it can't (or Actions is
   disabled), the command fails after Anvil's change succeeded; CI still
   deploys on its own. Use `-wait-deploy=false` to skip the wait.
-- **CI owns the image and the environment.** Terraform ignores the image,
-  revision and environment fields so it doesn't roll back deploys, but
-  resets other settings (scaling, memory) to Anvil's on the next apply.
+- **Making a service public or private can reset some team settings.** To
+  change a setting Anvil manages, Terraform sends Cloud Run the whole
+  service, without any setting its Google provider (6.x) doesn't support.
+  One of those is the service-level maximum number of instances,
+  `run.googleapis.com/maxScale`. Re-run the latest `deploy` job to restore
+  it, or use the revision-level `autoscaling.knative.dev/maxScale`, which
+  the provider supports.
+- **CI can change the ingress and Anvil's labels.** The template's `deploy`
+  job keeps them, but a team can change its workflow, and `ci-<service>` can
+  update the Cloud Run service. The next apply that Anvil runs for the
+  service restores them. Making a service public or private needs a
+  permission that `ci-<service>` doesn't have.
 - **Secret names are the boundary.** `run-<service>` reads every secret
   named `<service>-*`, so a service whose name is the start of another's
   (`orders` and `orders-eu`) can read that service's secrets. Avoid such

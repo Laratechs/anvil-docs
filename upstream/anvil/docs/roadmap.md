@@ -107,7 +107,7 @@ A row with several issues takes the state of the one furthest from done.
 | Service 1: import adds only the files the repository lacks, and CI only when it has none | Done | #120 |
 | Service 1: lint configuration is seeded once and the team's after that, as CI already is. Built in the catalog, not yet released | Ready | #79 |
 | Service 1: import's preview and docs say that rule, with a scenario for a repository that keeps its own CI | Decide | #10, #121 |
-| Service 1: memory, CPU, scaling and probes are the team's own Cloud Run spec, which Anvil stops resetting. A bot that holds a connection open needs an instance that stays up | Ready | #43 |
+| Service 1: memory, CPU, scaling and probes are the team's own Cloud Run spec, which Anvil stops resetting. A bot that holds a connection open needs an instance that stays up. Built for the `go`, `python`, `rust` and `typescript` templates. Only the `go` one was tried on real Cloud Run | Ready | #43 |
 | Service 1: reading a service's own logs and metrics, by signing in to the platform's project with Okta | Verify | #45 |
 | Service 2: the PostgreSQL add-on on real Cloud SQL, including detaching while connections are open | Verify | #42 |
 | Service 2: detaching an add-on keeps its data for 30 days instead of dropping the database, so one developer can't destroy another service's data. Built; it still has to be tried on real Cloud SQL | Verify | #106 |

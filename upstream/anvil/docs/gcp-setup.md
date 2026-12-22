@@ -128,9 +128,32 @@ CI to deploy, checks that Cloud Run runs the image CI built and that the
 URL serves the template's app, makes it private and public again with
 `-option public=...`, and force-deletes it.
 It reads GCP with your Application Default Credentials
-(`gcloud auth application-default login`). To try a template branch
-before merging it, set `"service": {"template_ref": "BRANCH"}` in the
-settings.
+(`gcloud auth application-default login`).
+
+### Trying a template change
+
+Anvil can't create a service from a branch of a template. GitHub copies a
+template's default branch, and no setting changes that. To try a change to the
+`go` template before you merge it, use a second template repository:
+
+1. Create a repository in your organization, such as
+   `anvil-template-go-test`, and push your branch to it as `main`.
+2. In that repository's settings, select **Template repository**. If the
+   GitHub App is installed on selected repositories only, add this one.
+3. In a checkout of the catalog, open `definitions/service.hcl` and change the
+   `go` entry of the `template` map to the new repository.
+4. Run the test with that checkout as its catalog:
+
+   ```
+   ANVIL_E2E_CATALOG=$HOME/src/anvil-catalog ANVIL_CONFIG=anvil.hcl ANVIL_E2E=1 go test ./e2e/ -v -run CloudRun
+   ```
+
+Don't commit the catalog change. Delete the repository when you are done.
+
+`TestCloudRun` works with the `go` template only, because it edits `main.go`.
+For another template, change that template's entry instead, run a development
+server with the checkout as its [catalog source](server.md#choose-a-catalog), and
+create a service with `-option template=NAME`.
 
 ## 6. Developer access
 
