@@ -85,7 +85,7 @@ what is published and where; the words live here, beside the code.
 | `internal/service` | Request type and naming rules |
 | `internal/github` | Anvil's GitHub identity (a GitHub App minting installation tokens, or a dev token) and a read-only client for name checks |
 | `internal/auth` | Who is calling and what they may do: sign-in configuration, the verifier for the issuer's access tokens, and the role policy; `authtest` is a fake issuer for tests |
-| `internal/signin` | The CLI's sign-in: the OAuth device flow against the issuer, and token refresh |
+| `internal/signin` | The CLI's sign-ins with the OAuth device flow: to the issuer, with token refresh, and to GitHub for an import |
 | `internal/credentials` | The CLI's credentials file |
 | `internal/catalog` | Fetches and pins the catalog, checks settings against its definitions, and generates each service's root module (`main.tf.json`) |
 | `internal/terraform` | Runs the `terraform` CLI and reports its progress |

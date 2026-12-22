@@ -8,9 +8,9 @@ Integrator plan is enough for development.
 
 The server verifies each token against Okta's published keys. It holds no
 Okta secret. Nobody signs in to it with a GitHub token: the only GitHub
-token a caller can send is an optional one on an import, which the server
-uses once to ask GitHub whether the requester is an admin of the repository,
-and doesn't keep ([Proof from GitHub](api.md#proof-from-github)).
+token a caller can send is the one an import must carry. The server uses it
+to ask GitHub whether the requester is an admin of the repository, and
+doesn't keep it ([Proof from GitHub](api.md#proof-from-github)).
 
 ## What gets created
 

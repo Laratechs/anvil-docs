@@ -52,7 +52,7 @@ github {
     id               = "123456"                  # ANVIL_GITHUB_APP_ID: the App's ID or client ID
     private_key_file = "/secrets/github-app.pem" # ANVIL_GITHUB_APP_PRIVATE_KEY_FILE: a path, not the key
     # installation_id = 7890123                  # ANVIL_GITHUB_APP_INSTALLATION_ID: found on the organization if unset
-    # client_id       = "Iv1.example"            # ANVIL_GITHUB_APP_CLIENT_ID: the App's client ID (Iv...), needed when id is the numeric App ID
+    # client_id       = "Iv1.example"            # ANVIL_GITHUB_APP_CLIENT_ID: the App's client ID (Iv...); imports need it when id is the numeric App ID
   }
 }
 

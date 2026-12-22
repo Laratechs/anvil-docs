@@ -63,8 +63,30 @@ A server named by `ANVIL_E2E_URL` needs its own gcp binding.
 | `ANVIL_E2E_BASELINE` | Ref `TestUpgrade` upgrades from (default the latest `v*` tag, else where `HEAD` branched from `main`, or `HEAD~1` on `main`) |
 | `ANVIL_E2E_RELEASE` | Release `TestInstallRelease` installs (default the latest) |
 | `ANVIL_E2E_RELEASE_REPO` | Repository whose releases `TestInstallRelease` installs (default `Laratechs/anvil`) |
+| `ANVIL_E2E_GITHUB_USER_TOKEN` | A person's GitHub token for the steps that import a repository, which skip without it ([Importing](#importing)) |
 | `ANVIL_GITHUB_ORG` | Organization to check repositories in (default `Laratechs`) |
 | `GH_TOKEN`, `GITHUB_TOKEN` | Your GitHub token, for the harness's GitHub checks and for the CLI to follow CI (default `gh auth token`) |
+
+### Importing
+
+A person has to sign in to GitHub for an import, and the server has no bypass
+for tests. To run the steps that import, get a token from the App's device flow
+yourself and pass it to the harness. Sign in as an owner of the organization,
+because the steps import repositories that you must be an admin of.
+
+```sh
+CLIENT_ID=Iv23li...   # the App's client ID (github.app.client_id)
+device=$(curl -s -H 'Accept: application/json' https://github.com/login/device/code -d client_id=$CLIENT_ID)
+echo "$device" | jq -r '"Open \(.verification_uri) and enter \(.user_code)"'
+# Once you have approved:
+export ANVIL_E2E_GITHUB_USER_TOKEN=$(curl -s -H 'Accept: application/json' https://github.com/login/oauth/access_token \
+  -d client_id=$CLIENT_ID -d device_code=$(echo "$device" | jq -r .device_code) \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code | jq -r .access_token)
+```
+
+The token starts with `ghu_`. If the variable holds `null`, you hadn't approved
+yet, so run the last command again. The token works for 8 hours: don't write it
+to a file, and `unset ANVIL_E2E_GITHUB_USER_TOKEN` when you are done.
 
 **When a run fails**, it keeps its directory (printed at the end) with
 `server.log` and the server's data, including each service's Terraform logs.
@@ -113,9 +135,9 @@ with `ANVIL_E2E_URL`.
 | --- | --- | --- |
 | `TestServiceTemplate` | Under test | `service create -option template=python` creates the repository from the Python template, with its CI workflow and kept-in-sync lint configuration the same as the template's. The CI workflow is the team's after creation: an edit to it survives another apply, with no "Update Anvil-managed" commit, while the lint configuration stays in sync. `template=go` on the same service is refused naming python. Skips on a catalog without the template option |
 | `TestServiceLifecycle` | Under test | The whole life of a service: create, a repeated request that changes nothing, archive, restore, and force delete. Checks the repository, its topic and CI file, no team access, and that status lives only under `status`. `operation list` shows the service's create, archive and restore newest first with their requester, in the all-services list too, and honors `-limit`. A developer's force delete is refused, naming the admin group |
-| `TestServiceImport` | Under test | `anvil service import` brings a plain repository (its own code and workflow, merge settings the catalog manages differently) under Anvil: a create for its name is refused and points to import, the preview shows the settings that change and a wrong confirmation changes nothing, the import makes a ready service, applies the catalog's settings and topic, keeps the code and doesn't add the template's, and the service then archives and force deletes with its repository. Skips on a catalog without an `import` block. Not yet: whether Anvil's CI replaces the repository's own |
+| `TestServiceImport` | Under test | Importing a plain repository (its own code and workflow, merge settings the catalog manages differently). A create for its name is refused and points to import. A developer's import and its plan with no proof from GitHub are refused, with the same answer as for a repository that doesn't exist, and change nothing. With `ANVIL_E2E_GITHUB_USER_TOKEN`, the plan lists the settings that change, a wrong confirmation changes nothing, the import makes a ready service, applies the catalog's settings and topic, keeps the code and doesn't add the template's, and the service then archives and force deletes with its repository. Those steps skip without the token, or on a catalog without an `import` block. They call the API directly, because the CLI only takes a token from its own GitHub sign-in. Not yet: whether Anvil's CI replaces the repository's own |
 | `TestForceDeleteAfterFailedCreate` | Engine, own server | A create that fails before Terraform writes any state leaves the service `failed`, and force delete still removes the record. Also proves an HCL configuration file's settings reach Terraform, and that an undeclared attribute stops the server naming the file, line and attribute |
-| `TestReservedNames` | Engine, own server | Reserved repositories can never become services. With `github.reserved_repositories` set to `anvil*` and a second pattern in an HCL file, an admin's create of a name that matches either one is refused with exit 1, naming the pattern, and so is an import of `anvil-catalog`. Neither records a service, and a name no pattern matches is created as usual |
+| `TestReservedNames` | Engine, own server | Reserved repositories can never become services. With `github.reserved_repositories` set to `anvil*` and a second pattern in an HCL file, an admin's create of a name that matches either one is refused with exit 1, naming the pattern. An import of `anvil-catalog` and its plan are refused the same way through the API, before the proof from GitHub is checked. `anvil service import` on this server, which has no GitHub App, exits 1 naming `github.app.client_id`. No refusal records a service, and a name no pattern matches is created as usual |
 | `TestServiceDeploy` | Engine, own server | A deployment's type is fixed while deployed: `service deploy` defaults to platform-managed, then refuses another type or a second deployment. `service undeploy` removes it and keeps the service, repeating changes nothing, and the service can then be deployed self-managed, with undeploy warning about the cloud it deletes. A self-managed service can't be archived, and its force delete names and warns about its own cloud |
 | `TestServiceStopStart` | Engine, own server | Stopping and starting a deployment. `catalog show` says e2eplatform can stop and e2eslot can't. A deployment reached at an address shows it on `create -deploy`. `service stop` applies `anvil.stopped`, `service get` and `service list` show the deployment stopped with the same slot and address, and `service start` brings it back running. Repeating either changes nothing. A service with no deployment and one on e2eslot (named by its title) are refused with exit 1. Undeploying a stopped deployment clears it, so the next deploy runs |
 | `TestServiceOptions` | Engine, own server | Service options: `service create -option` sets an option of the service with no deployment and the value reaches Terraform, one request sets the service's and the deployment's, a deployment's option without a deployment and `service deploy` with a service option are refused, and `null` returns to the default. `catalog show` lists the service's options and their choices, and a value outside the choices is refused with them |
@@ -169,7 +191,8 @@ does adds or extends a scenario in the same commit, and a row above.
   cleanup only ever deletes names it handed out.
 - **Act through the CLI** (`h.mustAnvil`, `h.anvil` with stdin for prompts),
   never by calling the API or GitHub directly, so the harness tests what users
-  run.
+  run. The exception is `h.api`, for an import with no proof from GitHub or
+  with a person's token, which the CLI can't send.
 - **Assert on contracts, not prose:** exit codes, `-json` output (declared in
   the harness's own structs, not imported, so API changes show up here), and the
   state on GitHub (`h.repo`, `h.repoHasFile`; add helpers like them for other

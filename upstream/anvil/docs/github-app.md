@@ -25,7 +25,7 @@ from it and hands that token to everything that talks to GitHub as Anvil:
 | **Anvil itself** (`internal/github`) | Checks whether a repository name is taken; tries to delete a service's ghcr.io image on `-force` (the App can't; see **Packages** below) |
 | **git** | Fetches a `git::` catalog and `git::` module sources |
 | **Terraform** (GitHub provider) | Creates, updates, archives and deletes repositories, writes managed files and Actions variables, reads the template repository |
-| **Anvil, as the requester** (`internal/github`) | Only on an import that carries the requester's own App user token, and with that token rather than an installation token: reads `/user` for their GitHub login and the repository for their role on it ([Proof from GitHub](api.md#proof-from-github)) |
+| **Anvil, as the requester** (`internal/github`) | On an import and its plan only. Uses the requester's own App user token, not an installation token, to read their GitHub login (`/user`) and their role on the repository ([Proof from GitHub](api.md#proof-from-github)) |
 
 Installation tokens last an hour. Anvil caches one and fetches a new one
 when less than 30 minutes are left, and each Terraform command gets its own
@@ -35,9 +35,9 @@ environment can make Terraform act as someone else.
 
 The App is not how people sign in. Requesters sign in with the organization's
 identity provider ([Setting up sign-in with Okta](okta.md)). The only GitHub
-token Anvil takes from them is an optional App user token on an import,
-which it uses once to ask GitHub whether they are an admin of the repository,
-and doesn't keep.
+token Anvil takes from them is the App user token that an import must carry.
+Anvil uses it to ask GitHub whether they are an admin of the repository, and
+doesn't keep it.
 
 ## 1. Create the App
 
@@ -51,6 +51,7 @@ in:
 | Homepage URL | `https://github.com/Laratechs/anvil` |
 | Callback URL, Setup URL | Leave empty |
 | Request user authorization (OAuth) during installation | Off |
+| Enable Device Flow | **On**. `anvil service import` signs the requester in to GitHub with it. |
 | Webhook → Active | **Off**. Anvil doesn't receive webhooks. |
 | Where can this GitHub App be installed? | **Only on this account** |
 
@@ -102,7 +103,8 @@ Under **Subscribe to events**, leave everything unchecked. Then click
 On the App's **General** page:
 
 1. Copy the **App ID** (a number) or the **Client ID** (`Iv23…`). Either is
-   `ANVIL_GITHUB_APP_ID`.
+   `ANVIL_GITHUB_APP_ID`. If you use the App ID, copy the Client ID too.
+   Imports need it (step 6).
 2. Under **Private keys**, click **Generate a private key**. GitHub downloads
    a `.pem` file once. Put it straight into your secret store (step 5), and
    then delete the downloaded copy.
@@ -159,7 +161,7 @@ github {
     id               = "123456"                  # step 3
     private_key_file = "/secrets/github-app.pem" # step 5
     # installation_id = 7654321                  # step 4, optional
-    # client_id = "Iv23li..."                    # when id is the numeric App ID
+    client_id        = "Iv23li..."               # step 3; not needed when id is the client ID
   }
 }
 ```
@@ -172,13 +174,18 @@ The same values can come from `ANVIL_GITHUB_ORG`, `ANVIL_GITHUB_APP_ID`,
 `ANVIL_GITHUB_APP_PRIVATE_KEY_FILE`, `ANVIL_GITHUB_APP_INSTALLATION_ID` and
 `ANVIL_GITHUB_APP_CLIENT_ID`, which win over the file.
 
-The client ID is public. The server serves it in `GET /v1/auth/config` for
-a client that wants the import proof: a token from the App's device flow
-that proves what GitHub lets the requester do on a repository they import
-([Proof from GitHub](api.md#proof-from-github)). The CLI doesn't get that
-proof yet.
+The client ID is public. The server serves it in `GET /v1/auth/config`, and
+`anvil service import` uses it to sign the requester in to GitHub with the
+App's device flow. That sign-in is how they prove they are an admin of the
+repository ([Proof from GitHub](api.md#proof-from-github)).
+
 Set `client_id` when `id` is the numeric App ID. When `id` is the client ID,
-Anvil uses it and `client_id` isn't needed.
+Anvil uses it and `client_id` isn't needed. Without a client ID nobody can
+import a repository, and the server warns about it at startup.
+
+Imports also need **Enable Device Flow** turned on (step 1). If
+`anvil service import` says device flow is off, turn it on in the App's
+settings, on the **General** page.
 
 Don't set `ANVIL_GITHUB_TOKEN`: Anvil has one GitHub identity, and refuses to
 start with both. `GITHUB_TOKEN` and `GITHUB_APP_*` are ignored when an App is

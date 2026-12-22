@@ -31,6 +31,23 @@ listed under **Breaking changes**.
   Pin the commit you want, or remove the tag's entry from
   `<data_dir>/catalogs/refs.json` to accept the move ([Pin and protect the
   catalog](docs/server.md#pin-and-protect-the-catalog)).
+- **You must be an admin of a repository on GitHub to import it.** `anvil
+  service import` now signs you in to GitHub with a link and a code, and the
+  server asks GitHub whether you are an admin of the repository. The
+  developer role is still needed too. Update the CLI with the server: an
+  older one can't import. A script can't import by itself, because a person
+  has to approve the sign-in.
+
+  In the API, `POST /v1/import-plans` and an import on `POST /v1/services`
+  need the requester's GitHub App user token in an `Anvil-GitHub-Token`
+  header, and answer `403` without it. The token is never logged or stored.
+  The operation records the requester's GitHub login as `github_login`.
+
+  To offer imports, a server needs a GitHub App with Device Flow enabled, and
+  the App's client ID. Set the new `github.app.client_id`, unless
+  `github.app.id` is already the client ID. `GET /v1/auth/config` serves it
+  as `github.client_id`. A server without one warns at startup
+  ([Proof from GitHub](docs/api.md#proof-from-github)).
 
 ### Breaking catalog changes
 
@@ -96,18 +113,16 @@ listed under **Breaking changes**.
   `anvil*`, covers Anvil, its catalog, docs site and templates, so a
   service named `anvil-...` can no longer be created
   ([Configuration reference](docs/server.md#configuration-reference)).
-
-- **Imports can prove GitHub admin.** `POST /v1/import-plans` and an
-  import on `POST /v1/services` accept the requester's GitHub App user
-  token in an `Anvil-GitHub-Token` header. With it, Anvil asks GitHub
-  whether the requester is an admin of the repository, refuses everyone
-  else with the same `403`, and records their GitHub login on the
-  operation as `github_login`. The token is never logged or stored.
-  `GET /v1/auth/config` serves the GitHub App's client ID as
-  `github.client_id` for the CLI's device flow. It comes from the new
-  `github.app.client_id` setting, or from `github.app.id` when that is a
-  client ID. Nothing requires the proof yet
-  ([Proof from GitHub](docs/api.md#proof-from-github)).
+  An import checks the name before it asks GitHub whether you are an admin of
+  the repository, so you never have to get admin on one that can't be
+  imported.
+- **Plans show the resources Anvil would stop managing.** A new catalog
+  revision can have Anvil forget a resource, which means it stops managing
+  the resource and leaves it as it is. `anvil service plan` and the preview in
+  `anvil service migrate` used to mark these with an unexplained `?`. They now
+  mark them with `.` and count them as `to forget`. A plan in the API has the
+  count as `forget` ([Preview a change](docs/cli.md#preview-a-change),
+  [Plans](docs/api.md#plans)).
 
 ### Fixed
 

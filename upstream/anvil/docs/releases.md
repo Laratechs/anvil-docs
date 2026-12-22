@@ -116,7 +116,7 @@ users to migrate. The data directory must be a persistent volume.
 ### Sign-in replaced GitHub tokens
 
 Callers no longer sign in with GitHub tokens. (The only GitHub token a caller
-can still send is an optional proof on an import, used once and not kept:
+can still send is the proof that an import must carry. Anvil doesn't keep it:
 [Proof from GitHub](api.md#proof-from-github).) Before upgrading a server:
 
 1. Set up the identity provider and add an `auth { issuer, client_id }` block.

@@ -103,7 +103,7 @@ A row with several issues takes the state of the one furthest from done.
 | Gap | State | Issue |
 | --- | --- | --- |
 | Service 1 itself: choose the service, import it, and run it for two weeks | Decide | #86 |
-| Service 1: who may import a repository. Its GitHub admins, proven by signing in to GitHub from the CLI; reserved names and the server's check are built | Ready | #103 |
+| Service 1: who may import a repository. Its GitHub admins, proven by signing in to GitHub from the CLI. Built; a person still has to try it against the real App | Verify | #103 |
 | Service 1: import adds only the files the repository lacks, and CI only when it has none | Ready | #120 |
 | Service 1: lint configuration is seeded once and the team's after that, as CI already is. Built in the catalog, not yet released | Ready | #79 |
 | Service 1: import's preview and docs say that rule, with a scenario for a repository that keeps its own CI | Decide | #10, #121 |

@@ -146,7 +146,31 @@ the operation instead.
 anvil service import orders
 ```
 
-A repository that predates Anvil can become a service with the same name.
+A repository that predates Anvil can become a service with the same name. You
+need Anvil's developer role, and you must be an admin of the repository on
+GitHub. The command first asks you to prove that by signing in to GitHub:
+
+```
+Importing needs proof from GitHub that you are an admin of the repository. To sign in to GitHub, open this link in a browser:
+
+    https://github.com/login/device
+
+and enter the code WDJB-MJHT.
+
+Waiting for you to approve (the code works for 15m0s)...
+```
+
+Open the link in any browser, on this machine or another, enter the code and
+approve. The command then carries on by itself. Anvil uses the sign-in only to
+ask GitHub who you are and whether you are an admin of the repository. It
+isn't stored, so each import asks again. If you aren't an admin, the command
+says so and changes nothing. Ask an admin of the repository to make you one, or
+to import it.
+
+Some repositories can never be imported, such as Anvil's own. The server
+refuses their names whoever asks, and the message names the matching entry in
+[`github.reserved_repositories`](server.md#configuration-reference).
+
 Anvil never adds application code: your code stays as it is. It first shows
 what it will change, and you confirm by typing the service name:
 
@@ -158,8 +182,10 @@ what it will change, and you confirm by typing the service name:
 
 The repository's description is one of those settings: without
 `-description` Anvil replaces it with a generated one, and the list shows it.
-Nothing changes before you confirm, and `-confirm=orders` skips the prompt
-in a script. Choose the template its kept-in-sync files come from with
+Nothing changes before you confirm. `-confirm=orders` skips that prompt, but
+not the GitHub sign-in, so a script can't import a repository by itself.
+
+Choose the template its kept-in-sync files come from with
 `-option template=python` when it isn't the default. Afterwards it is an
 ordinary service: give it somewhere to run with `anvil service deploy`.
 Deleting it with `-force` deletes the repository, as for any service. A
@@ -314,6 +340,29 @@ Plan for orders (catalog v0.4.0, gcp binding r2):
   -/+ module.cloud_gcp.google_artifact_registry_repository.images
 Stateful resources replaced or destroyed: none
 ```
+
+The mark before each resource says what would happen to it:
+
+| Mark | What the apply does |
+| --- | --- |
+| `+` | Creates the resource |
+| `~` | Changes it in place |
+| `-/+` | Replaces it: deletes it and creates a new one |
+| `-` | Deletes it |
+| `.` | Forgets it: Anvil stops managing the resource and leaves it as it is |
+| `./+` | Creates a new one and forgets the old one |
+
+Forgetting a resource never deletes it or its data. For example, a catalog
+can add a file to an imported repository once and then forget it, so the file
+is yours to change. The summary counts forgotten resources only when there
+are some:
+
+```
+  0 to add, 0 to change, 0 to replace, 0 to destroy, 1 to forget (no longer managed, left as is)
+  .   module.service_repository.github_repository_file.added[".golangci.yml"]
+```
+
+A resource marked `./+` counts as one to add and one to forget.
 
 With nothing to change it says so. The plan waits behind the service's other
 work, shows in `anvil operation list` as kind `plan`, and records nothing on
