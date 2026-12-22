@@ -29,8 +29,8 @@ dispatcher → worker pool (ANVIL_WORKERS; one apply per service at a time)
      the spec, the catalog's definitions and the server's settings
   8. terraform init + apply (state: gs://<bucket>/<prefix>/orders), with
      the components the catalog defines. In the Laratechs catalog:
-        ├─ service:               repository from the template, kept-in-sync
-        │                         CI and lint files
+        ├─ service:               repository from the template, Actions
+        │                         variables and the CI settings file
         ├─ deployment "gcp":      Cloud Run service, image repository,
         │                         runtime and CI service accounts
         ├─ deployment "gcpproject": a GCP project of the service's own

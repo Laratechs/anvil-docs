@@ -24,7 +24,7 @@ from it and hands that token to everything that talks to GitHub as Anvil:
 | --- | --- |
 | **Anvil itself** (`internal/github`) | Checks whether a repository name is taken; tries to delete a service's ghcr.io image on `-force` (the App can't; see **Packages** below) |
 | **git** | Fetches a `git::` catalog and `git::` module sources |
-| **Terraform** (GitHub provider) | Creates, updates, archives and deletes repositories, writes managed files and Actions variables, reads the template repository |
+| **Terraform** (GitHub provider) | Creates, updates, archives and deletes repositories, writes `.github/anvil-ci.env` and Actions variables, adds missing template files to an imported repository |
 | **Anvil, as the requester** (`internal/github`) | On an import and its plan only. Uses the requester's own App user token, not an installation token, to read their GitHub login (`/user`) and their role on the repository ([Proof from GitHub](api.md#proof-from-github)) |
 
 Installation tokens last an hour. Anvil caches one and fetches a new one
@@ -62,7 +62,7 @@ Grant exactly these and leave everything else at **No access**:
 | Permission | Access | Why |
 | --- | --- | --- |
 | Repository → **Administration** | Read and write | Create repositories from the template, set their settings, archive and unarchive them, and delete them on `-force` |
-| Repository → **Contents** | Read and write | Write managed files (lint config, the CI settings file) and seed the app code; read kept-in-sync files from the template repository; fetch a `git::` catalog and modules |
+| Repository → **Contents** | Read and write | Write the CI settings file (`.github/anvil-ci.env`) and seed the app code; copy the files an imported repository lacks from the template repository; fetch a `git::` catalog and modules |
 | Repository → **Workflows** | Read and write | Commit `.github/workflows/ci.yml`. Without it GitHub rejects that commit with a `404`. |
 | Repository → **Variables** | Read and write | Set Actions variables such as `ANVIL_IMAGE` and cloud exports |
 | Repository → **Metadata** | Read-only | Required by GitHub for every App; also lets Anvil check whether a repository name is taken |

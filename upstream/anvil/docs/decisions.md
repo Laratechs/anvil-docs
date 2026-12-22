@@ -77,10 +77,10 @@ of them rather than a wrapper around them.
   Images are tagged `0.1.<run>` and `sha-<commit>`, and carry a BuildKit
   SBOM and provenance record. Signed GitHub artifact attestations are left
   out because private repositories need GitHub Enterprise Cloud for them.
-- **Boilerplate updates:** managed files (lint config) are re-applied from
-  the catalog's templates on every apply, so platform changes reach existing
-  services. App code and the CI workflow are seeded once and never
-  overwritten: the CI workflow is the team's after creation.
+- **Boilerplate updates:** app code, the CI workflow and the lint
+  configuration are seeded once, and are the team's after creation. Anvil never
+  overwrites them, so a change to a template reaches new services only. The one
+  file Anvil keeps up to date is `.github/anvil-ci.env`.
 - **Where services run:** optional, and a service has one deployment whose type
   can't change while it is deployed: `anvil service undeploy` removes it,
   and the service can then get either type.
