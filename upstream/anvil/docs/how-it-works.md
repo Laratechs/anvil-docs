@@ -171,6 +171,10 @@ touch it. The service lists it under `status.kept_data`
    The operation changes nothing else about the service, and the add-on can't be
    attached until it ends. If it fails, the data stays on record with the error,
    and Anvil tries again a day later.
+4. **Deleting it before its date,** with `anvil service addon purge`. This
+   [takes an admin](#deleting-data-takes-an-admin). The request moves the date
+   to now and queues the same operation. So if it fails, Anvil tries again a
+   day later, and any developer can repeat the request at once.
 
 A failure can leave the resources in both states, but never in neither. When
 both have them, the service's own state is the one Anvil trusts. It checks that
@@ -179,6 +183,55 @@ resources.
 
 An add-on instance stays while any service has a tenant or kept data on it. A
 binding can't be deleted while kept data uses it.
+
+## Deleting data takes an admin
+
+Three requests delete data for good while the service stays:
+
+- undeploying a deployment whose definition declares `stateful` resources
+- archiving a service that has such a deployment
+- deleting [kept data](#kept-data) before its date
+
+They take the admin role. When a developer makes one, Anvil refuses it and
+stores an **approval request**, which names exactly what would be deleted.
+Nothing else changes. If a request would be refused for an admin too, such as
+archiving a service with an add-on, Anvil refuses it as usual and stores
+nothing.
+
+A request starts as `pending` and ends in one of these states:
+
+| State | When |
+| --- | --- |
+| `approved` | An admin approved it. Anvil queued the operation, with the developer as `requested_by` and the admin as `approved_by` |
+| `denied` | An admin denied it, with a reason |
+| `withdrawn` | The person who asked took it back |
+| `outdated` | What it would delete has changed. For an undeploy or archive, someone changed the service (its generation went up), or a new catalog changed which resources hold data. For kept data, the add-on was attached again, or the data is being deleted or is gone |
+| `expired` | Nobody answered it within 30 days or, for kept data, before the data's date if that comes first |
+
+**An approval covers only what was asked about.** When an admin approves a
+request, Anvil checks it against the service again. It then stores the
+approval, the operation and the change to the service in one write, which fails
+if the request or the service changed since the check. So a request can't run
+twice, even if two admins approve it at once. An outdated request deletes
+nothing, and the developer has to ask again.
+
+**A failure needs no new approval.** If an approved operation fails, or an
+admin cancels it, any developer can repeat the command. For an undeploy or
+archive, a repeat only finishes removing the deployment that was approved. Once
+the service is deployed again, undeploying it needs a new approval.
+
+**Cancelling doesn't undo an approval.** Cancelling an approved undeploy stops
+its retries, but may leave the deployment partly removed. The next change that
+Anvil applies to the service finishes removing it, whoever makes that change.
+
+**A restore closes pending requests.** Restoring a
+[snapshot](server.md#backup-and-restore) turns every pending request in it
+`outdated`. The records go back in time, so an old request could otherwise
+match a deployment made later. A restart leaves requests as they are.
+
+An admin can still approve a request after its requester loses the developer
+role. Anvil removes closed requests after the
+[`operations.retention`](server.md#configuration-reference) period.
 
 ## Archiving and deleting
 

@@ -11,6 +11,29 @@ listed under **Breaking changes**.
 
 ## Unreleased
 
+### Breaking changes
+
+- **Deleting data for good takes the admin role.** This covers archiving or
+  undeploying a service whose deployment declares `stateful` resources, which
+  used to take the developer role. A developer who asks now gets a `403` and an
+  approval request, and nothing changes until an admin approves it. Scripts
+  that run these commands as a developer have to handle that
+  ([Deleting data takes an admin](docs/cli.md#deleting-data-takes-an-admin)).
+  Upgrade the catalog too, to the first release after `v0.7.0`. In that
+  release only `gcpvm` and `gcpproject` deployments hold data. Earlier releases
+  also declare the Cloud Run image repository `stateful`, so every Cloud Run
+  service would need approval.
+
+### Added
+
+- **Approval requests.** `anvil approval list`, `get`, `approve`, `deny` and
+  `withdraw`, and the routes under `/v1/approvals`. The operation records who
+  asked and who approved it. Restoring a snapshot closes the pending requests
+  in it.
+- **Kept data can be deleted before its date** with
+  `anvil service addon purge ADDON NAME`. It takes the admin role, or an
+  admin's approval.
+
 ### Changed
 
 - **Importing a repository asks GitHub for less.** `POST /v1/import-plans` and

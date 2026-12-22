@@ -445,7 +445,7 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | `data_dir` | `ANVIL_DATA_DIR` | `-data-dir` | `.anvil` | The embedded record store (`state.db` and `raft/`: services, add-on instances, bindings, operations, tombstones and idempotency keys), rendered Terraform and fetched catalog revisions. **Must be persistent.** The only path the server writes (with the system temp directory): Terraform and git run with `HOME`, the XDG directories, `TF_CLI_CONFIG_FILE` and `GIT_CONFIG_GLOBAL` under its `home/`, so the server's account needs no home directory, and an operator's `~/.terraformrc` or `~/.gitconfig` doesn't apply. Put CLI configuration Terraform should read, such as a provider mirror, in `home/.terraformrc`. A data directory from before the record store (v0.3.0 and earlier) is not read, and nothing migrates it ([Older releases](releases.md#records-moved-into-an-embedded-store)). |
 | `workers` | `ANVIL_WORKERS` | | `4` | How many Terraform applies run at once |
 | `retry_backoff` | `ANVIL_RETRY_BACKOFF` | | `1m,4m,16m` | The waits before each retry of an apply that failed for a [transient reason](how-it-works.md#retrying-transient-failures), as comma-separated durations such as `1s,2s,3s`: their number is the number of retries. `0` or `none` turns retries off |
-| `operations.retention` | `ANVIL_OPERATION_RETENTION` | | `2160h` | How long a finished operation is kept, as a duration such as `720h` (90 days is `2160h`). Older finished operations are removed by a sweep at startup and then hourly, except the one a stored service shows as its last operation; unfinished operations are never removed. `0` keeps operations forever. Negative values and values that are not durations stop the server at startup. Expired idempotency keys are removed in the same sweep. A removed operation is a `404` from `GET /v1/operations/{id}` |
+| `operations.retention` | `ANVIL_OPERATION_RETENTION` | | `2160h` | How long a finished operation is kept, as a duration such as `720h` (90 days is `2160h`). Older finished operations are removed by a sweep at startup and then hourly, except the one a stored service shows as its last operation; unfinished operations are never removed. Closed [approval requests](how-it-works.md#deleting-data-takes-an-admin) are removed after the same period. `0` keeps operations and requests forever. Negative values and values that are not durations stop the server at startup. Expired idempotency keys are removed in the same sweep. A removed operation is a `404` from `GET /v1/operations/{id}` |
 | `kept_data.retention` | `ANVIL_KEPT_DATA_RETENTION` | | `720h` | How long the data of a removed add-on is [kept](how-it-works.md#kept-data) before Anvil deletes it, as a duration such as `720h` (30 days). It must be longer than 0. A new value applies to add-ons removed from then on, and data already kept keeps its date |
 | `github.organization` | `ANVIL_GITHUB_ORG` | | `Laratechs` | Organization |
 | `github.reserved_repositories` | `ANVIL_GITHUB_RESERVED_REPOSITORIES` (comma-separated) | | `["anvil*"]` | Repositories in the organization that can never become services. Each entry is a repository name or a pattern with `*` and `?`, as in a shell, and case is ignored. Creating or importing a service whose name matches an entry is refused for every role, and the error names the entry. A list you set replaces the default, which covers Anvil, its catalog, docs site and templates, so keep `anvil*` in yours. An empty list (`[]`, or `none` in the variable) reserves nothing, and the server warns at startup. An existing service keeps working if an entry added later matches its name |
@@ -458,7 +458,7 @@ deployment, such as whether its Cloud Run service is public. The definition's
 | `auth.client_id` | `ANVIL_OIDC_CLIENT_ID` | | *(required)* | Client ID of the CLI's native application at the issuer. Not a secret. The server accepts only access tokens issued to this client |
 | `auth.audience` | `ANVIL_OIDC_AUDIENCE` | | `api://anvil` | Audience of the access tokens the issuer mints for Anvil |
 | `auth.developer_group` | `ANVIL_AUTH_DEVELOPER_GROUP` | | `anvil-developers` | The issuer's group whose members may create and change services ([roles](api.md#roles)) |
-| `auth.admin_group` | `ANVIL_AUTH_ADMIN_GROUP` | | `anvil-admins` | The issuer's group whose members may also manage bindings, migrate services, cancel retrying operations, save and restore cluster snapshots, and permanently delete services |
+| `auth.admin_group` | `ANVIL_AUTH_ADMIN_GROUP` | | `anvil-admins` | The issuer's group whose members may also manage bindings, migrate services, cancel retrying operations, save and restore cluster snapshots, delete data for good, answer approval requests, and permanently delete services |
 | `catalog.source` | `ANVIL_CATALOG` | | *(required)* | The catalog: a local directory, or `git::<url>?ref=<tag or commit>`, such as `git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.7.0` |
 | `catalog.allow_branch` | `ANVIL_CATALOG_ALLOW_BRANCH` | | `false` | Let the catalog source name a branch (development only) |
 | `terraform.binary` | `ANVIL_TERRAFORM_BIN` | | `terraform` | Terraform executable |
@@ -524,10 +524,13 @@ anvil cluster snapshot restore anvil-2026-12-06.snapshot
 - **A restore replaces everything.** Records made since the snapshot are lost,
   and the ones it holds come back with the versions they had. The command asks
   you to type the server's address, or takes `-yes`.
+- **Pending approval requests are closed,** as `outdated`, so an old request
+  can't delete something newer. Developers who still need one ask again.
 - **Unfinished work.** A restore is refused while any operation is queued,
   running or retrying, because the records would drop it. Wait, or pass
   `-force`. After a restore the server resumes the work the snapshot records
-  as unfinished.
+  as unfinished. That includes a deletion that was already approved, which then
+  runs again on what exists now.
 - **A bad file changes nothing.** A file with the wrong header, a format
   version newer than the server reads, or contents that aren't a snapshot is
   refused.

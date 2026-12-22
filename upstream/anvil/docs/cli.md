@@ -89,7 +89,9 @@ What you may do is your role, from your groups at the identity provider.
 Everyone signed in may look. Creating and changing services takes the
 developer role. Managing bindings, migrating services, cancelling a retrying
 operation, saving or restoring the cluster's records and `-force` deletes
-take the admin role. A command you may not run says which group's
+take the admin role. So does [deleting data for
+good](#deleting-data-takes-an-admin), where a developer can instead ask for an
+admin's approval. A command you may not run says which group's
 members may; once you have been added, run `anvil login` again.
 
 The access token lasts about an hour, and the CLI replaces it without a
@@ -244,7 +246,8 @@ This deletes the deployment's resources as `anvil service delete -force`
 does: a Cloud Run service with its images, and for a self-managed deployment
 the whole cloud, such as a project, with everything your team built in it.
 Anvil lists what will be deleted, naming the resources that hold data, and asks
-you to type the service name.
+you to type the service name. If any resource holds data, a developer needs
+[an admin's approval](#deleting-data-takes-an-admin).
 
 What happens to the data depends on where it is:
 
@@ -318,6 +321,10 @@ empty, with a warning, and the kept data is still deleted on its date.
 **After that date** Anvil deletes the data, which can't be undone. The deletion
 shows in `anvil operation list` as `purge-kept-data`, requested by `anvil`. If
 it fails, `anvil service get` shows the error and Anvil tries again a day later.
+
+**To delete it sooner,** run `anvil service addon purge postgres orders`. If you
+are a developer, this needs [an admin's
+approval](#deleting-data-takes-an-admin).
 
 **If removing the add-on fails,** `anvil service get` shows the removal as
 unfinished, with the command to repeat. Anvil never deletes the data of an
@@ -451,10 +458,65 @@ anvil service delete -force orders   # delete the repository and everything Anvi
 ```
 
 Both ask you to type the service name first, after listing what will happen
-and which resources hold data that is lost. An archive doesn't change when
-[kept data](#remove-an-add-on) is deleted, and `-force` deletes it at once. What
-each one removes is in
+and which resources hold data that is lost. `-force` takes the admin role. So
+does archiving a service whose deployment holds data, though a developer can
+[ask for approval](#deleting-data-takes-an-admin). An archive doesn't change
+when [kept data](#remove-an-add-on) is deleted, and `-force` deletes it at
+once. What each one removes is in
 [Archiving and deleting](how-it-works.md#archiving-and-deleting).
+
+## Deleting data takes an admin
+
+Some commands delete data for good but keep the service. They take the admin
+role:
+
+- `anvil service undeploy`, when the deployment holds data
+- `anvil service delete` (an archive), when the deployment holds data
+- `anvil service addon purge`, which deletes an add-on's kept data before its
+  date
+
+If you are a developer, you can still run them. The command shows what would be
+deleted and asks for the service name, as for an admin. It changes nothing, and
+gives you the ID of an **approval request**:
+
+```
+$ anvil service undeploy orders
+...
+Error: undeploying orders deletes data for good, which takes the admin role (members of the anvil-admins group). Nothing was changed. An admin can approve it as request apr_0193... with "anvil approval approve apr_0193...". Follow it with "anvil approval get apr_0193..."
+```
+
+Anvil doesn't notify anyone, so send the ID to an admin. Then follow the
+request, or withdraw it if you no longer need it:
+
+```
+anvil approval list                    # your requests
+anvil approval get apr_0193...         # its state, and the reason if it was denied
+anvil approval withdraw apr_0193...
+```
+
+An admin lists everyone's pending requests and answers them. `approve` shows
+what will be deleted, asks for the service name, and runs what was asked for:
+
+```
+anvil approval list
+anvil approval approve apr_0193...
+anvil approval deny -reason="still in use" apr_0193...
+```
+
+- **Asking again** gives you the same request while it is pending.
+- **If what it would delete changes** before an admin approves, for example
+  because someone updated the service, the request becomes `outdated` and
+  deletes nothing. Run the command again if you still need it.
+- **If nobody answers** within 30 days, the request expires. A request to purge
+  kept data expires on the data's date if that comes first, because Anvil
+  deletes the data then anyway.
+- **If an approved command fails,** any developer can repeat it without a new
+  approval.
+- **In scripts,** a refused command exits 1. With `-json` it prints the refusal,
+  with the request under `approval`.
+
+The full rules are in
+[How Anvil works](how-it-works.md#deleting-data-takes-an-admin).
 
 ## For platform engineers
 

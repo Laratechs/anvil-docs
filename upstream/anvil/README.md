@@ -31,7 +31,8 @@ create, change or archive any of them. What someone may do is their role,
 from their groups at the identity provider they sign in with: everyone may
 look, developers change services, and admins also decide where deployments
 land, cancel retrying operations, save and restore the cluster's records,
-and permanently delete services. Anvil grants no team access:
+delete data for good, answer approval requests, and permanently delete
+services. Anvil grants no team access:
 members reach repositories through the organization's base permission, and
 cloud access is managed outside Anvil.
 

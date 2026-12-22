@@ -49,6 +49,12 @@ of them rather than a wrapper around them.
   permanently delete them. There are no per-service or per-team
   permissions. A change of groups takes effect at the next token, within the
   access token's lifetime.
+- **Deleting data for good:** takes the admin role. Anvil decides this before
+  anything runs, from the action and what the catalog declares `stateful`. A
+  developer isn't just refused: Anvil stores [an approval
+  request](how-it-works.md#deleting-data-takes-an-admin), and an admin's
+  approval runs exactly what was asked for. Everything a developer can undo
+  stays free of approval.
 - **Identity:** engineers sign in with the organization's identity provider
   (Okta), and Anvil accepts only access tokens minted for it. It never
   receives a credential that works anywhere else, such as a GitHub token,
@@ -109,7 +115,8 @@ of them rather than a wrapper around them.
   - Removing an add-on, or undeploying, [keeps its
     data](how-it-works.md#kept-data) for 30 days. Services have no owner, so any
     developer can remove any service's add-on. That is safe because any
-    developer can also undo it, so nobody has to approve it.
+    developer can also undo it, so nobody has to approve it. Deleting the kept
+    data before its date can't be undone, so that takes an admin.
   - Kept data has a Terraform state of its own. If it stayed in the service's
     state, every apply of the service would have to avoid destroying it.
   - Self-managed services build their own.
@@ -183,11 +190,12 @@ of them rather than a wrapper around them.
 - **Add-on instances aren't migrated.** An instance keeps the binding revision
   it was created with until its last tenant and kept data are gone. Nothing
   moves it to a newer one.
-- **Kept data can't be deleted early on its own.** Only force deleting the
-  service deletes it before its date. Until then its add-on instance keeps
-  running, at its usual cost.
 - **Undeploying destroys the deployment's own data.** Only the data in its
-  add-ons is kept.
+  add-ons is kept, so undeploying a deployment that holds data takes an admin.
+- **Approval requests notify nobody.** Admins find them with `anvil approval
+  list`, so a developer in a hurry has to tell one.
+- **Force delete has no approval request.** A developer who asks for one is
+  refused and has to ask an admin to run it.
 - **AWS is off.** The catalog keeps its AWS account definition, but Anvil
   offers it only while an aws binding exists, and none should be created until
   AWS is taken up again.

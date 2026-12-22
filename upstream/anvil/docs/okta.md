@@ -127,7 +127,7 @@ Signed in to https://anvil.example.com as alice@example.com.
 
 $ anvil whoami
 Signed in to https://anvil.example.com as alice@example.com.
-Role:   admin (may also manage bindings, migrate services, cancel retrying operations, save and restore the cluster's records, and permanently delete services)
+Role:   admin (may also manage bindings, migrate services, cancel retrying operations, save and restore the cluster's records, delete data for good, answer approval requests, and permanently delete services)
 Groups: anvil-developers, anvil-admins
 
 $ anvil service list

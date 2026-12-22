@@ -491,7 +491,7 @@ root-module addresses.
 | --- | --- | --- |
 | `archive_targets` | service | While the service is archived, applies run with `-target` for each address only. |
 | `destroy_on_delete` | both | On force delete, Anvil removes every other address from state (forgotten, not destroyed), then applies a configuration with the providers and no components, which destroys the listed addresses. |
-| `stateful` | both, and add-ons | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before an archive or force delete. For a service or deployment they never change what is applied. For an add-on they are also what Anvil [keeps](#kept-data) when it is removed. |
+| `stateful` | both, and add-ons | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before an archive or force delete. For a service or deployment they never change what is applied. A developer needs [an admin's approval](how-it-works.md#deleting-data-takes-an-admin) to undeploy or archive a deployment that lists any. For an add-on they are also what Anvil [keeps](#kept-data) when it is removed. |
 
 - **Archive** tears down every cloud's resources to save cost, using the
   same `destroy_on_delete` set as a force delete: Anvil forgets the rest
@@ -520,6 +520,13 @@ root-module addresses.
   the service's own). An archived service lists only its own, as its
   clouds are torn down. `GET /v1/catalog` lists each definition's
   `stateful` addresses.
+- **Admin approval.** When a deployment definition lists any `stateful`
+  address, a developer can't undeploy or archive it without an admin's approval
+  ([How Anvil works](how-it-works.md#deleting-data-takes-an-admin)). Anvil
+  decides this from the definition, before anything runs, and treats every
+  kind of resource the same. List each resource whose data can't be made
+  again. Leave out one that can be rebuilt, unless a developer should have to
+  wait for an admin before deleting it.
 - The teardown configuration is rendered from the current catalog and the
   binding revision the cloud recorded, so a definition's providers must
   still be able to destroy resources that an older catalog created.

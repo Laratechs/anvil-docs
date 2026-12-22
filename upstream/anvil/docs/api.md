@@ -21,7 +21,7 @@ takes is one of these requests.
 - **Idempotency keys.** Writes accept an `Idempotency-Key` header, remembered
   for 24 hours per requester. A retry with the same key returns the original
   operation.
-- **Errors.** `{"error", "fields"?}` with status:
+- **Errors.** `{"error", "fields"?, "approval"?}` with status:
   - `400`: invalid, with per-field messages in `fields`;
   - `401`: no access token, or one Anvil doesn't accept (expired, or not
     issued for Anvil), with a `WWW-Authenticate: Bearer` header. The reason
@@ -29,7 +29,9 @@ takes is one of these requests.
   - `403`: the caller's [role](#roles) doesn't allow it, and the message
     names the group whose members may. An import also gets `403` without
     proof that the caller is an admin of the repository on GitHub
-    ([Proof from GitHub](#proof-from-github));
+    ([Proof from GitHub](#proof-from-github)). When an admin can approve the
+    request instead, `approval` holds the stored
+    [approval request](#approval-requests);
   - `404`: no such service;
   - `409`: the service's lifecycle doesn't allow it, the name is an
     unmanaged repository, or `options` changes an immutable option
@@ -46,9 +48,9 @@ takes is one of these requests.
 | `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `403` without a GitHub token that proves the requester is an admin of the repository, `409` if the name is already a service, `502` if Terraform couldn't plan |
 | `GET /v1/services` | | `200` `{"services": [...]}` |
 | `GET /v1/services/{name}` | | `200` service, with an `ETag` |
-| `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued |
+| `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued, `403` with an [approval request](#approval-requests) (never with `force`) |
 | `POST /v1/services/{name}/deployment` | `{"type"?,"deployment"?,"options"?,"binding"?}` | `200` if unchanged, `202` operation queued, `409` for another type or a second deployment |
-| `DELETE /v1/services/{name}/deployment?confirm={name}` | | `200` if the service has no deployment, `202` operation queued, `400` without `confirm`, `409` for an archived service or a deployment Anvil can't delete |
+| `DELETE /v1/services/{name}/deployment?confirm={name}` | | `200` if the service has no deployment, `202` operation queued, `400` without `confirm`, `403` with an [approval request](#approval-requests), `409` for an archived service or a deployment Anvil can't delete |
 | `POST /v1/services/{name}/stop` | | `200` if already stopped, `202` operation queued, `409` for a service with no deployment, a deployment that can't stop, or an archived service |
 | `POST /v1/services/{name}/start` | | `200` if already running, `202` operation queued, `409` as for `stop` |
 | `POST /v1/services/{name}/migrate?confirm={name}` | | `200` if unchanged, `202` operation queued, `409` if the binding's latest revision isn't valid |
@@ -192,6 +194,7 @@ gets a tenant.
 | --- | --- | --- |
 | `POST /v1/services/{name}/addons/{addon}` | `{"options"?}` | `200` if unchanged, `202` operation queued, `409` for a service without a platform-managed deployment the add-on attaches to, or when [kept data](#kept-data) prevents it |
 | `DELETE /v1/services/{name}/addons/{addon}?confirm={name}` | | `200` if unchanged (including an add-on the service doesn't have), `202` operation queued |
+| `DELETE /v1/services/{name}/kept-data/{instance}?confirm={name}` | | Deletes [kept data](#kept-data) now: `202` operation queued, or the one already deleting it, `403` with an [approval request](#approval-requests) before its date, `404` if there is none, `409` while a detach or attach is unfinished or the service is being force deleted |
 | `GET /v1/addons` | | `200` `{"addons": [...], "kept_data_retention": "720h0m0s"}`: each add-on's `name`, `title`, `deployments` and `instances` |
 
 - `spec.options` holds the options chosen for the service itself, and
@@ -249,6 +252,65 @@ An attach is also a `409` in two cases, and the error names the command to run:
 
 `kept_data_retention` in `GET /v1/addons` is how long the data of an add-on
 detached now would be kept, as a duration such as `720h0m0s`.
+
+## Approval requests
+
+Some requests delete data for good and take the admin role:
+
+- `DELETE /v1/services/{name}/deployment` and `DELETE /v1/services/{name}`,
+  when the deployment's definition declares `stateful` resources
+- `DELETE /v1/services/{name}/kept-data/{instance}`, before the data's date
+
+A developer who sends one gets a `403`. Anvil stores an approval request, and
+returns it under `approval` in the body:
+
+```json
+{
+  "error": "undeploying orders deletes data for good, which takes the admin role ...",
+  "approval": {
+    "id": "apr_0193a8f2c1d04e7f9a1b2c3d4e5f6a7b",
+    "action": "undeploy",
+    "service": "orders",
+    "service_id": "svc_0193a1b2c3d44e5f8a9b0c1d2e3f4a5b",
+    "generation": 4,
+    "resources": [
+      "module.cloud_gcpvm_vm.google_compute_disk.data",
+      "module.cloud_gcpvm_vm.google_artifact_registry_repository.this"
+    ],
+    "state": "pending",
+    "requested_by": "bob@example.com",
+    "created_at": "2026-12-22T15:04:05Z",
+    "expires_at": "2027-01-21T15:04:05Z"
+  }
+}
+```
+
+Sending the same request again returns the same approval request while it is
+pending. Permanently deleting a service (`force=true`) has no approval request.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /v1/approvals[?state=S]` | | `200` `{"approvals": [...]}`, newest first. An admin gets everyone's requests, and only the `pending` ones unless `state` is given. Everyone else gets their own, in every state unless `state` is given |
+| `GET /v1/approvals/{id}` | | `200` the request, for anyone signed in |
+| `POST /v1/approvals/{id}/approve?confirm={service}` | | `202` operation queued. Approving it again returns the same operation, with `200` once it has finished. `400` without `confirm`, `409` if the request was closed another way |
+| `POST /v1/approvals/{id}/deny` | `{"reason"}` | `200` the request, `400` without a reason, `409` if it was already closed another way |
+| `POST /v1/approvals/{id}/withdraw` | | `200` the request, `403` unless the caller made it, `409` if it was already closed another way |
+
+The routes that take an `{id}` answer `404` for a request that doesn't exist.
+
+An approval request has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `apr_` and a string that sorts by creation time |
+| `action` | The kind of operation that approving queues: `undeploy`, `archive` or `purge-kept-data` |
+| `service`, `service_id`, `generation` | The service's name and ID. For an `undeploy` or `archive`, also its generation when the request was made |
+| `addon`, `instance`, `detached_at` | The kept data that `purge-kept-data` deletes |
+| `resources` | The Terraform addresses whose data is deleted |
+| `state` | `pending`, then `approved`, `denied`, `withdrawn`, `expired` or `outdated` ([what each means](how-it-works.md#deleting-data-takes-an-admin)) |
+| `requested_by`, `created_at`, `expires_at` | Who asked, when, and when the request expires: after 30 days, or on the kept data's date if that is sooner |
+| `decided_by`, `decided_at`, `reason` | Who closed the request, when, and why. `decided_by` is absent when Anvil closed it |
+| `operation` | The ID of the operation that was queued. That operation names the admin in `approved_by` and this request in `approval` |
 
 ## Operations
 
@@ -308,9 +370,9 @@ An operation's `kind` says what the request did: `create` (a new service),
 active service), `restore` (a create on an archived one), `deploy`, `undeploy`,
 `stop`, `start`, `migrate`, `archive`, `delete` (a force delete),
 `attach-addon`, `detach-addon`, `plan` (see [Plans](#plans)) and
-`purge-kept-data` (Anvil deleting [kept data](#kept-data) on its date, with
-`anvil` as `requested_by`). It is absent from operations recorded before kinds
-existed.
+`purge-kept-data` (deleting [kept data](#kept-data): on its date, with `anvil`
+as `requested_by`, or earlier because someone asked). It is absent from
+operations recorded before kinds existed.
 
 ### Plans
 
@@ -467,16 +529,17 @@ Roles are organization-wide, and each includes the ones above it:
 
 | Role | Who | May |
 | --- | --- | --- |
-| viewer | anyone signed in | read services, operations, bindings, add-ons and the catalog |
-| developer | members of the developer group (`anvil-developers`) | also create, deploy, stop, start, archive and restore services, add or remove their add-ons, and preview what an apply would change (plan), which runs Terraform with the server's credentials |
-| admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, save and restore cluster snapshots, and permanently delete services |
+| viewer | anyone signed in | read services, operations, bindings, add-ons, the catalog and, by ID, approval requests |
+| developer | members of the developer group (`anvil-developers`) | also create, deploy, stop, start, archive and restore services, add or remove their add-ons, and preview what an apply would change (plan), which runs Terraform with the server's credentials. A request that deletes data for good becomes an [approval request](#approval-requests) |
+| admin | members of the admin group (`anvil-admins`) | also create, update and delete bindings, migrate services onto a binding's current values, cancel retrying operations, save and restore cluster snapshots, delete data for good, approve or deny [approval requests](#approval-requests), and permanently delete services |
 
-In routes: every `GET` takes a viewer. `POST /v1/services`,
+In routes: every `GET`, and withdrawing your own approval request, takes a
+viewer. `POST /v1/services`,
 `POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`,
 `POST /v1/services/{name}/stop`, `POST /v1/services/{name}/start`, the
-add-on routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
+add-on and kept data routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
 with `force=true`, `POST /v1/services/{name}/migrate`,
-`POST /v1/operations/{id}/cancel`, both `/v1/cluster/snapshot` routes (the `GET` too: it returns secrets) and the binding writes take an admin. The role is checked before the request is looked at, so a
+`POST /v1/operations/{id}/cancel`, approving and denying an approval request, both `/v1/cluster/snapshot` routes (the `GET` too: it returns secrets) and the binding writes take an admin. The role is checked before the request is looked at, so a
 caller without it gets `403` whatever they sent. The group names are the
 server's `auth.developer_group` and `auth.admin_group`.
 

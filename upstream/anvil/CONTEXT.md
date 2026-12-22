@@ -37,7 +37,7 @@ What one service gets on an add-on instance, such as a database and a user only 
 _Avoid_: Database (for the tenant as a whole), slot
 
 **Kept data**:
-What Anvil keeps of a tenant after its add-on is removed or its deployment is undeployed: the resources that hold data and what they depend on, for 30 days by default. Attaching the add-on again on the same binding brings it back. Otherwise Anvil deletes it on its date, which is called a **purge**.
+What Anvil keeps of a tenant after its add-on is removed or its deployment is undeployed: the resources that hold data and what they depend on, for 30 days by default. Attaching the add-on again on the same binding brings it back. Otherwise Anvil deletes it on its date, which is called a **purge**. An admin can purge it earlier, or approve a developer's request to.
 _Avoid_: Tombstone (the record of a force-deleted service), backup, orphan, soft delete
 
 **Cloud binding**:
@@ -56,8 +56,12 @@ _Avoid_: Setting, binding, flag, parameter
 The person who asked Anvil for a change, recorded on the operation: their login at the identity provider they signed in with.
 _Avoid_: Owner, user, GitHub login
 
+**Approval request**:
+A developer's request to delete data for good, which waits for an admin to approve or deny it. Approving it runs exactly what the developer asked for, as an operation that names both people.
+_Avoid_: Ticket, approval (for the request itself), change request
+
 **Role**:
-What a requester may do, from their groups at the identity provider. Roles are organization-wide, as services have no owner. A **viewer** (anyone signed in) may read; a **developer** may also create and change services; an **admin** may also manage cloud bindings, migrate services, cancel retrying operations, save and restore the cluster's records, and permanently delete services.
+What a requester may do, from their groups at the identity provider. Roles are organization-wide, as services have no owner. A **viewer** (anyone signed in) may read; a **developer** may also create and change services; an **admin** may also manage cloud bindings, migrate services, cancel retrying operations, save and restore the cluster's records, delete data for good, answer **approval requests**, and permanently delete services.
 _Avoid_: Permission, team, owner, operator role
 
 ## Names from before deployments
