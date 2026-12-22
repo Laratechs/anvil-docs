@@ -156,6 +156,12 @@ listed under **Breaking changes**.
   accepted as the server began to stop could hold shutdown open for 5
   seconds; it is now closed at once, like other connections that haven't
   sent a request.
+- **An undeploy requested during an apply is no longer forgotten.** When that
+  apply succeeded, Anvil lost its record of the deployment to tear down. If the
+  undeploy then failed, you could deploy the service again while the old
+  deployment still existed. Anvil now refuses a new deployment until the
+  undeploy succeeds, even if you request both at the same moment
+  ([How Terraform does it](docs/how-it-works.md#how-terraform-does-it)).
 
 ## v0.3.0 (2026-12-06)
 

@@ -233,11 +233,16 @@ service's `status.leaving`, and the next apply:
    were attached are no longer in the configuration, so Terraform destroys
    them, except the data Anvil [keeps](#kept-data).
 
-A failed undeploy leaves `status.leaving` set, and repeating the request
-retries it; until it succeeds the service can't be deployed again, and a
-force delete still destroys the deployment. A deployment with no
-`destroy_on_delete` can't be undeployed. An archived service can't be
-undeployed: restore it first.
+You can request an undeploy while an apply is running. That apply finishes
+first, and the one after it tears the deployment down.
+
+The deployment stays in `status.leaving` until the undeploy succeeds. Until
+then the service can't be deployed again. If an undeploy fails, repeat the
+request to retry it. A force delete also destroys a deployment that a failed
+undeploy left behind.
+
+A deployment with no `destroy_on_delete` can't be undeployed. An archived
+service can't be undeployed either: restore it first.
 
 **Stop and start** (`anvil service stop` and `start`, `POST
 /v1/services/{name}/stop` and `/start`) set the service's `spec.stopped`

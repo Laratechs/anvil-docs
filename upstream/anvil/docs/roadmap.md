@@ -111,6 +111,7 @@ A row with several issues takes the state of the one furthest from done.
 | Service 1: reading a service's own logs and metrics, by signing in to the platform's project with Okta | Verify | #45 |
 | Service 2: the PostgreSQL add-on on real Cloud SQL, including detaching while connections are open | Verify | #42 |
 | Service 2: detaching an add-on keeps its data for 30 days instead of dropping the database, so one developer can't destroy another service's data. Built; it still has to be tried on real Cloud SQL | Verify | #106 |
+| Service 3, as a candidate: a Vintage Story server on a VM. The template is built. Its GitHub repository has to be created, and a player has to join a real server | Decide | #127 |
 
 For logs and metrics, the platform team grants the Okta developers group
 read access to the platform's project once, at setup

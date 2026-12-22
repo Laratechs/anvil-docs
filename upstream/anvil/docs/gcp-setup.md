@@ -356,6 +356,18 @@ the repository reaches the server at its next start: `anvil service stop
 survival`, then `anvil service start survival`. Each takes about 30
 seconds.
 
+For a Vintage Story server, use the `vintagestory` template. The game uses port
+42420 over both TCP and UDP, so set the `ports` option too:
+
+```
+anvil service create -option template=vintagestory -deploy -deployment=gcpvm -option ports=42420/tcp,42420/udp homestead
+```
+
+This template has no EULA setting, so the first CI run publishes an image and
+the server starts without further steps. Nobody can join until the owner adds
+players to `allowlist.txt` or `operators.txt` in the service's repository and
+restarts the server.
+
 The requester chooses `ports` (default `25565/tcp`, or several such as
 `25565/tcp,19132/udp`), `machine_type` (default `e2-standard-4`) and
 `disk_size_gb` (default 50) with `-option`. The chosen ports are open to
