@@ -82,7 +82,7 @@ is added, never removed by leaving it out.
 | A request that asks for more arrives while an apply runs (for example, it adds `-deploy`) | `202` with a new operation. It runs as soon as the current apply finishes. |
 | The last apply `failed`, or the server stopped mid-apply | Repeating the request re-applies, and Terraform resumes from its state. Interrupted work also resumes on its own when the server restarts. |
 | The last apply failed for a [transient](#retrying-transient-failures) reason, and the operation is `retrying` | Nothing to do: Anvil applies again at the time the operation shows. A request that changes something applies at once instead, and covers the retrying operation. |
-| A client retries with the same `Idempotency-Key` (the CLI sends one on every write) | The original operation, even after a force delete that would otherwise be a `404`. |
+| A client retries with the same `Idempotency-Key` (the CLI sends one on every write) | The original operation, even after the service was deleted, which would otherwise be a `404`. |
 
 A create for an existing name converges on it, whoever sends it: services have
 no owner, so there is no "someone else's name" conflict.
@@ -133,11 +133,14 @@ asked.
 
 The worker renders the service's root module exactly as an apply would, with
 the server's catalog, its settings and each deployment's recorded binding
-revision, or with each at its latest for `-binding=latest`, as a migrate
+revision, or with each at its latest for `-migrate`, as a migrate
 would. It runs `terraform plan` on the service's state without locking or
 writing it, then records the result on the operation as `plan`: the counts,
 every resource change, and the stateful resources the plan replaces or
 destroys, as the catalog declares them (`lifecycle { stateful }`).
+
+A migrate names its plan, and the server refuses it if what the plan recorded
+no longer matches the service and the server ([Migrating](api.md#migrating)).
 
 A plan changes nothing on the service: not its generation, conditions or last
 operation, and nothing is applied. It is never retried, not even for a
@@ -235,8 +238,10 @@ role. Anvil removes closed requests after the
 
 ## Archiving and deleting
 
-`anvil service delete NAME` shows what will happen and asks you to type the
-service name. The API requires the same confirmation as `confirm={name}`.
+`anvil service archive NAME` and `anvil service delete NAME` show what will
+happen and ask you to type the service name. The API requires the same
+confirmation as `confirm={name}`. `anvil service restore NAME` brings an
+archived service back and needs no confirmation.
 
 The confirmation names the resources that hold data and are destroyed: those a
 catalog definition lists in `lifecycle.stateful`, such as the image repository
@@ -244,7 +249,7 @@ of the Laratechs catalog's Cloud Run deployment. An archive names only its
 deployment's. A service's body lists them under `stateful`, each with its
 root-module `address` and, for a deployment's, the `cloud` provider.
 
-| | Archive (default) | `-force` |
+| | `anvil service archive` | `anvil service delete` |
 | --- | --- | --- |
 | Repository | Archived: read-only, with code, issues, pull requests and history kept | Deleted |
 | Cloud Run service | Deleted, with its images and service accounts, to save cost; restoring recreates it | Deleted, with its images and service accounts |
@@ -253,13 +258,13 @@ root-module `address` and, for a deployment's, the `cloud` provider.
 | [Kept data](#kept-data) of a removed add-on | Kept, and still deleted on its date | Deleted |
 | AWS account | Refused while the service has one; the platform team decommissions it first | Refused, likewise |
 | Anvil record | Kept, phase `archived`, with its deployment | Removed, with a tombstone of who deleted it; the name can be reused |
-| Undo | `anvil service create` with the same name restores it and recreates its deployment | None |
+| Undo | `anvil service restore` recreates its deployment | None |
 
 ### How Terraform does it
 
 **Archive** sets `lifecycle = "archived"`, in two applies:
 
-1. It tears down the deployment with the set a force delete destroys. It drops
+1. It tears down the deployment with the set a service delete destroys. It drops
    every address except the definition's `lifecycle.destroy_on_delete` from
    state, renders the service without the deployment's components (keeping
    their providers), and applies with those addresses as `-target`s, so the
@@ -276,7 +281,7 @@ be archived.
 
 **Undeploy** (`anvil service undeploy`, `DELETE /v1/services/{name}/deployment`)
 keeps the service active and removes its deployment, with the same
-confirmation, warnings and stateful resources as a force delete names for it.
+confirmation, warnings and stateful resources as a service delete names for it.
 It records the deployment (with its options and binding revision) under the
 service's `status.leaving`, and the next apply:
 
@@ -291,8 +296,8 @@ first, and the one after it tears the deployment down.
 
 The deployment stays in `status.leaving` until the undeploy succeeds. Until
 then the service can't be deployed again. If an undeploy fails, repeat the
-request to retry it. A force delete also destroys a deployment that a failed
-undeploy left behind.
+request to retry it. Deleting the service also destroys a deployment that a
+failed undeploy left behind.
 
 A deployment with no `destroy_on_delete` can't be undeployed. An archived
 service can't be undeployed either: restore it first.
@@ -309,7 +314,7 @@ a stopped deployment stays stopped. An undeploy clears it. Anvil refuses a
 stop or start for a service with no deployment, one whose definition
 doesn't refer to `anvil.stopped`, and an archived service.
 
-**Force delete** runs these steps:
+**Delete** runs these steps:
 
 1. It tries to delete the service's ghcr.io image. The GitHub provider has no
    package resource, so Anvil calls GitHub itself. A GitHub App can't, so a
@@ -324,7 +329,7 @@ doesn't refer to `anvil.stopped`, and an archived service.
    though the repository module marks it `prevent_destroy`.
 
 A deployment whose definition has no `destroy_on_delete` can't be
-force-deleted, so neither can its service. If a force delete fails, the
+deleted, so neither can its service. If a delete fails, the
 service stays `failed` with lifecycle `deleted` and only accepts another
-`-force` delete, because re-creating a half-deleted service would overwrite its
+delete, because re-creating a half-deleted service would overwrite its
 code with the template.

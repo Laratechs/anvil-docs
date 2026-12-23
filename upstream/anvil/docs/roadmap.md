@@ -60,7 +60,7 @@ services showed.
 Built and released, or merged for the next release:
 
 - **Services:** a repository from a chosen template with a CI workflow the
-  team owns and a versioned image; archive, restore and force delete;
+  team owns and a versioned image; archive, restore and delete;
   idempotent requests with a recorded operation for each change; and an
   existing repository brought under Anvil with `anvil service import`, after
   it shows what changes.

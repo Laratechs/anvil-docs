@@ -31,7 +31,7 @@ Every artifact a catalog or template publishes needs all three:
 An artifact nobody reads still costs something, and the cost lands later, on
 someone else:
 
-- **It outlives the service.** A force delete removes what the catalog's
+- **It outlives the service.** Deleting a service removes what the catalog's
   Terraform manages. A package published to a shared registry by the
   service's CI isn't in that state, and the identity Anvil runs as may have no
   permission to delete it. A GitHub App, for one, can't delete packages.
@@ -64,7 +64,7 @@ someone else:
 
 - For each publishing step in the template's CI, name the job or system
   that reads what it publishes. If you can't, remove the step.
-- Look at what a force delete of a test service leaves behind in each
+- Look at what deleting a test service leaves behind in each
   registry the template writes to. Anything left is a cleanup path missing.
 - Make the publishing step's condition match its consumer's. If a deploy
   happens only with a deployment, the push that feeds it should too.

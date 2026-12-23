@@ -76,7 +76,7 @@ Where Cloud Run services land is a cloud binding, which an operator
 creates through the running server:
 
 ```
-anvil binding create -provider=gcp \
+anvil binding create -deployment=gcp \
   -set project_id=example-services \
   -set region=us-central1 \
   -set workload_identity_provider=projects/123456789012/locations/global/workloadIdentityPools/github/providers/laratechs \
@@ -84,7 +84,7 @@ anvil binding create -provider=gcp \
 ```
 
 `project_id` and `workload_identity_provider` are required; `region`
-defaults to `us-central1`. The gcp cloud is offered while a valid gcp
+defaults to `us-central1`. The gcp deployment is offered while a valid gcp
 binding exists:
 
 ```
@@ -93,13 +93,14 @@ Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.7.0
 Revision:  3473de872cb14581495d5a5c2c3625eaeca576bf
 ...
 
-cloud gcp  Cloud Run service
-  option     public                      bool
-  binding    project_id                  string
-  binding    region                      string  default "us-central1"
-  binding    workload_identity_provider  string
-  component  run                         ./components/gcp-cloud-run
+deployment gcp  Cloud Run service
+  type      platform-managed
+  can stop  no
+  option    public  bool  default set by the platform team
 ```
+
+`anvil catalog show -details` adds the binding's attributes and the
+components, and lists the deployments that aren't offered, with the reason.
 
 Changing the binding (`anvil binding update -set ... gcp-shared`) stores a
 new revision. Existing deployments keep the revision they were created
@@ -126,7 +127,7 @@ set them there for this test
 `TestCloudRun` creates a service with a Cloud Run service, waits for its
 CI to deploy, checks that Cloud Run runs the image CI built and that the
 URL serves the template's app, makes it private and public again with
-`-option public=...`, and force-deletes it.
+`-option public=...`, and deletes it.
 It reads GCP with your Application Default Credentials
 (`gcloud auth application-default login`).
 
@@ -250,7 +251,7 @@ A service can still choose for itself with its `public` option
 ## Self-managed projects
 
 A service that wants to own its infrastructure asks for a self-managed
-deployment (`anvil service deploy -type=self-managed NAME`), and Anvil
+deployment (`anvil service deploy -deployment=gcpproject NAME`), and Anvil
 creates a GCP project for it: a cloud of its own. This is the catalog's
 `gcpproject` deployment, and it is offered once a valid `gcpproject`
 binding exists. Skip this section to offer only the platform.
@@ -266,7 +267,7 @@ binding exists. Skip this section to offer only the platform.
 3. Create the binding:
 
    ```
-   anvil binding create -provider=gcpproject \
+   anvil binding create -deployment=gcpproject \
      -set folder_id=folders/123456789012 \
      -set billing_account=000000-AAAAAA-000000 \
      -set project_prefix=ex \
@@ -305,15 +306,14 @@ the image, adds its own workflow that authenticates as `ci-orders`, and
 grants that identity the roles its deploys need. A service has this or
 the Cloud Run deployment, never both, and can't switch.
 
-**Deleting.** `anvil service delete -force` deletes the project and
+**Deleting.** `anvil service delete` deletes the project and
 **everything in it**, including what the team built after Anvil created
 it. The command names the project, says so, and asks for the service
 name. Google keeps a deleted project for 30 days, during which an
 organization administrator can restore it and its ID can't be reused, so
-a new service with the same name fails until then. Archiving
-(`anvil service delete` without `-force`) is refused for a service with a
-project of its own: an archive tears a deployment down, and restoring
-couldn't bring the team's work back.
+a new service with the same name fails until then. `anvil service archive`
+is refused for a service with a project of its own: an archive tears a
+deployment down, and restoring couldn't bring the team's work back.
 
 This definition has been tested with mock providers only, and the
 template's `push` job hasn't run on GitHub; apply it to a test folder
@@ -348,7 +348,7 @@ pushed. Nothing deploys to a running VM.
    region:
 
    ```
-   anvil binding create -provider=gcpvm \
+   anvil binding create -deployment=gcpvm \
      -set project_id=$PROJECT \
      -set workload_identity_provider=projects/123456789012/locations/global/workloadIdentityPools/github/providers/laratechs \
      gcpvm-shared
@@ -365,7 +365,7 @@ pushed. Nothing deploys to a running VM.
 Check it with a Minecraft server from the `minecraft` template:
 
 ```
-anvil service create -option template=minecraft -deploy -deployment=gcpvm survival
+anvil service create -option template=minecraft -deployment=gcpvm survival
 ```
 
 The service is ready in about three minutes and `anvil service get
@@ -383,7 +383,7 @@ For a Vintage Story server, use the `vintagestory` template. The game uses port
 42420 over both TCP and UDP, so set the `ports` option too:
 
 ```
-anvil service create -option template=vintagestory -deploy -deployment=gcpvm -option ports=42420/tcp,42420/udp homestead
+anvil service create -option template=vintagestory -deployment=gcpvm -option ports=42420/tcp,42420/udp homestead
 ```
 
 This template has no EULA setting, so the first CI run publishes an image and
@@ -397,7 +397,7 @@ The requester chooses `ports` (default `25565/tcp`, or several such as
 anyone, on that VM only. The container's output goes to Cloud Logging.
 
 **Deleting.** `anvil service undeploy NAME` and `anvil service delete
--force NAME` delete the VM, its disk and its images, after a warning that
+NAME` delete the VM, its disk and its images, after a warning that
 names them and the service name. Snapshots already taken are kept for the
 retention period. Restoring one is manual.
 
@@ -408,7 +408,7 @@ record `survival.apps.example.com` that points at its static IP. The
 record isn't proxied through Cloudflare, because game traffic is plain
 TCP or UDP. Anvil creates it with the deployment, keeps it while the VM
 is stopped, and deletes it on `anvil service undeploy` and `anvil service
-delete -force`.
+delete`.
 
 1. In Cloudflare, create an API token for that one zone (under **Zone
    Resources**, include only that zone) with two permissions: **Zone >
@@ -452,8 +452,8 @@ This was run once end to end on 2026-12-20, as a project owner: create,
 stop, start, a settings change picked up at the next start with the same
 world, and undeploy. The role in step 2 hasn't been tried on an identity
 that isn't an owner. DNS names were run the same day on a real
-Cloudflare zone: create, stop, start and undeploy. A force delete of a
-deployed service with a record hasn't been tried.
+Cloudflare zone: create, stop, start and undeploy. Deleting a deployed
+service with a record hasn't been tried.
 
 ## The postgres add-on
 
@@ -508,9 +508,9 @@ authentication enabled.
 **Deleting.** `anvil service addon remove postgres NAME` takes away the
 service's access and [keeps](how-it-works.md#kept-data) its database for
 30 days, with the role that owns it. Then Anvil drops both.
-`anvil service delete -force NAME` drops them at once, after you type the
+`anvil service delete NAME` drops them at once, after you type the
 service name. PostgreSQL won't drop a database with open connections, so
-stop the service's connections before a force delete, or repeat it once
+stop the service's connections before you delete it, or repeat the delete once
 they're gone. Archiving a service with the
 add-on is refused. The instance has backups, which go with it.
 

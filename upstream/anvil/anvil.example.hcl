@@ -105,8 +105,8 @@ settings "service" {
 
 # How Cloud Run services are deployed. Where they land (the shared project,
 # region and Workload Identity provider) is a gcp binding, created once the
-# server runs, which is what offers the gcp cloud (docs/gcp-setup.md):
-#   anvil binding create -provider=gcp -set project_id=example-services \
+# server runs, which is what offers the gcp deployment (docs/gcp-setup.md):
+#   anvil binding create -deployment=gcp -set project_id=example-services \
 #     -set workload_identity_provider=projects/123456789012/locations/global/workloadIdentityPools/github/providers/laratechs \
 #     gcp-shared
 settings "cloud_gcp" {
@@ -123,4 +123,4 @@ settings "cloud_gcp" {
 # }
 
 # AWS accounts have no settings: an aws binding offers them, with where they
-# land (anvil binding create -provider=aws -set email_template=aws+{service}@example.com aws-main).
+# land (anvil binding create -deployment=aws -set email_template=aws+{service}@example.com aws-main).

@@ -44,24 +44,26 @@ takes is one of these requests.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
-| `POST /v1/services` | `{"name","description"?,"type"?,"deployment"?,"options"?,"binding"?,"import"?}` | `200` service if unchanged, `202` operation queued |
+| `POST /v1/services` | `{"name","description"?,"deploy"?,"deployment"?,"options"?,"binding"?,"import"?}` | `200` service if unchanged, `202` operation queued |
 | `POST /v1/import-plans` | the same body as the create, with no deployment | `200` `{"name","settings"?,"overwrites"?,"adds"?}`, `403` without a GitHub token that proves the requester is an admin of the repository, `409` if the name is already a service, `502` if Terraform couldn't plan |
 | `GET /v1/services` | | `200` `{"services": [...]}` |
 | `GET /v1/services/{name}` | | `200` service, with an `ETag` |
-| `DELETE /v1/services/{name}?confirm={name}[&force=true]` | | `200` if unchanged, `202` operation queued, `403` with an [approval request](#approval-requests) (never with `force`) |
-| `POST /v1/services/{name}/deployment` | `{"type"?,"deployment"?,"options"?,"binding"?}` | `200` if unchanged, `202` operation queued, `409` for another type or a second deployment |
+| `POST /v1/services/{name}/archive?confirm={name}` | | `200` if already archived, `202` operation queued, `400` without `confirm`, `403` with an [approval request](#approval-requests), `409` for a service with a cloud of its own, an add-on, or a deployment Anvil can't delete |
+| `POST /v1/services/{name}/restore` | | `200` if not archived, `202` operation queued |
+| `DELETE /v1/services/{name}?confirm={name}&permanent=true` | | `202` operation queued, `400` without `confirm` or `permanent=true`, `409` for a deployment Anvil can't delete. Never an approval request |
+| `POST /v1/services/{name}/deployment` | `{"deployment"?,"options"?,"binding"?}` | `200` if unchanged, `202` operation queued, `409` for a second deployment |
 | `DELETE /v1/services/{name}/deployment?confirm={name}` | | `200` if the service has no deployment, `202` operation queued, `400` without `confirm`, `403` with an [approval request](#approval-requests), `409` for an archived service or a deployment Anvil can't delete |
 | `POST /v1/services/{name}/stop` | | `200` if already stopped, `202` operation queued, `409` for a service with no deployment, a deployment that can't stop, or an archived service |
 | `POST /v1/services/{name}/start` | | `200` if already running, `202` operation queued, `409` as for `stop` |
-| `POST /v1/services/{name}/migrate?confirm={name}` | | `200` if unchanged, `202` operation queued, `409` if the binding's latest revision isn't valid |
+| `POST /v1/services/{name}/migrate?confirm={name}&plan={operation}[&allow_replace=true]` | | `200` if unchanged, `202` operation queued, `400` without `confirm` or `plan`, `409` if the binding's latest revision isn't valid, or the plan doesn't match or loses data (see [Migrating](#migrating)) |
 | `POST /v1/services/{name}/plan[?binding=latest]` | | `202` `{"operation","service"}` for a `plan` operation (see [Plans](#plans)), `400` for another `binding`, `409` for an archived or never-applied service, or a latest binding revision that isn't valid |
 
 A service body has `id`, `spec`, `status` (with the derived `phase`) and
 `generation`. The `id` (`svc_` and a time-sortable string) is given when the
 service is created and stays the same through every change, including archive
-and restore; a service created again under the same name after a force delete
-gets a new one. Services created before IDs have an empty `id`. Status lives
-only under `status`: the repository and image in `status.repository_url` and
+and restore; a service created again under the same name after it was
+deleted gets a new one. Services created before IDs have an empty `id`.
+Status lives only under `status`: the repository and image in `status.repository_url` and
 `status.image`, and each deployment, with its catalog definition's `title`, in
 `status.clouds`.
 
@@ -135,28 +137,45 @@ can't see it, or named one that doesn't exist.
 
 ### Deployments
 
-A **deployment** is where a service runs. `type` asks for one by type:
+A **deployment** is where a service runs, named by the catalog. Its `type` is
 `"platform-managed"` (on the platform, the shared infrastructure the platform
-team runs) or `"self-managed"` (a cloud of the service's own). The server picks
-the deployment its catalog offers for the type; none, or several, is a `400`.
-`deployment` names one, for a server that offers several of a type.
+team runs) or `"self-managed"` (a cloud of the service's own). A request
+names the deployment it wants in `deployment`. Without it, the server picks
+the deployment the service's options imply, or else the catalog's default, or
+else the only one it offers. If none of these applies, the answer is a `400`
+that lists the deployments to choose from
+([Requesting a deployment](catalog-contract.md#requesting-a-deployment)). If
+the server picks a deployment it doesn't offer, the `400` names it and says
+why it was picked.
 
-- On `POST /v1/services`, either field also gives the new service a
-  deployment.
+- On `POST /v1/services`, `"deploy": true` or `deployment` also gives the
+  new service a deployment.
 - On the deployment route, an empty body asks for the deployment the service
-  has or, without one, a platform-managed one.
-- A service has one deployment and its type can't change while it has it: a
-  request for another type, or another deployment, is a `409`.
+  has or, without one, the one the server picks.
+- Deployment options that the service's options imply are stored with the
+  deployment, unless the request sets them. `null` returns one to the implied
+  value.
+- A service has one deployment, and keeps it until it is undeployed: a
+  request for another deployment is a `409`.
 - `DELETE` on the deployment route removes the deployment and keeps the
   service and its repository. Like a delete, it needs `confirm` repeating the
-  service name. It deletes what a force delete would of the deployment, which
-  for a self-managed one is the whole cloud with everything in it. Its add-ons
+  service name. It deletes what deleting the service would delete of the
+  deployment, which for a self-managed one is the whole cloud with everything
+  in it. Its add-ons
   are detached, which keeps their data for a time ([Kept data](#kept-data)).
   Afterwards the service can be deployed again, of either type. The request is
   idempotent, and repeating it after a failure retries. Until it succeeds, a
   request for a deployment is a `409`.
 - Archiving a service whose deployment is self-managed and can be deleted is a
-  `409`: only `force=true` deletes its cloud.
+  `409`: only deleting the service deletes its cloud.
+- `POST /v1/services` on an archived service is a `409` that points to the
+  restore route, and changes nothing. A restore takes no body: the service
+  comes back with the options and deployment it was archived with.
+- `DELETE /v1/services/{name}` deletes for good, so it needs `permanent=true`
+  as well as `confirm`. CLIs up to v0.4.1 archived with `DELETE` and `confirm`
+  alone, and deleted with `force=true`. The server refuses both with a `400`
+  that says to update the CLI, so an old CLI never deletes a service it meant
+  to archive.
 
 Service bodies still list a deployment under `spec.clouds` and
 `status.clouds`, from when a deployment was called a cloud. Each entry of
@@ -194,7 +213,7 @@ gets a tenant.
 | --- | --- | --- |
 | `POST /v1/services/{name}/addons/{addon}` | `{"options"?}` | `200` if unchanged, `202` operation queued, `409` for a service without a platform-managed deployment the add-on attaches to, or when [kept data](#kept-data) prevents it |
 | `DELETE /v1/services/{name}/addons/{addon}?confirm={name}` | | `200` if unchanged (including an add-on the service doesn't have), `202` operation queued |
-| `DELETE /v1/services/{name}/kept-data/{instance}?confirm={name}` | | Deletes [kept data](#kept-data) now: `202` operation queued, or the one already deleting it, `403` with an [approval request](#approval-requests) before its date, `404` if there is none, `409` while a detach or attach is unfinished or the service is being force deleted |
+| `DELETE /v1/services/{name}/kept-data/{instance}?confirm={name}` | | Deletes [kept data](#kept-data) now: `202` operation queued, or the one already deleting it, `403` with an [approval request](#approval-requests) before its date, `404` if there is none, `409` while a detach or attach is unfinished or the service is being deleted |
 | `GET /v1/addons` | | `200` `{"addons": [...], "kept_data_retention": "720h0m0s"}`: each add-on's `name`, `title`, `deployments` and `instances` |
 
 - `spec.options` holds the options chosen for the service itself, and
@@ -286,7 +305,7 @@ returns it under `approval` in the body:
 ```
 
 Sending the same request again returns the same approval request while it is
-pending. Permanently deleting a service (`force=true`) has no approval request.
+pending. Permanently deleting a service has no approval request.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
@@ -359,16 +378,16 @@ may read them.
 - Body: `{"operations": [...], "next": "op_..."}`. `next` is present when more
   remain: pass it as `before` for the next page.
 - The service's list is a `404` for a service that doesn't exist, including
-  one that was force deleted. The all-services list leaves out the operations
-  of force-deleted services and of add-on instances.
+  one that was deleted. The all-services list leaves out the operations
+  of deleted services and of add-on instances.
 - A finished operation is kept for 90 days by default (`operations.retention`
   in [the server's configuration](server.md#configuration-reference)), and a
   stored service's last operation is kept however old.
 
 An operation's `kind` says what the request did: `create` (a new service),
 `import` (a new service from an existing repository), `update` (a create on an
-active service), `restore` (a create on an archived one), `deploy`, `undeploy`,
-`stop`, `start`, `migrate`, `archive`, `delete` (a force delete),
+existing service), `restore`, `deploy`, `undeploy`,
+`stop`, `start`, `migrate`, `archive`, `delete`,
 `attach-addon`, `detach-addon`, `plan` (see [Plans](#plans)) and
 `purge-kept-data` (deleting [kept data](#kept-data): on its date, with `anvil`
 as `requested_by`, or earlier because someone asked). It is absent from
@@ -389,6 +408,7 @@ When the operation succeeds it has `plan`:
 ```json
 {
   "catalog": "v0.4.0",
+  "settings": "b28fa3c1...",
   "bindings": {"gcp": 2},
   "add": 2, "change": 1, "replace": 1, "destroy": 0, "forget": 0,
   "changes": [
@@ -401,8 +421,10 @@ When the operation succeeds it has `plan`:
 }
 ```
 
-`bindings` is the binding revision planned for each deployment, by
-deployment name. `add`, `change`, `replace`, `destroy` and `forget` count the
+`catalog` is the catalog revision the plan used, `settings` a digest of the
+settings it used, and `bindings` the binding revision planned for each
+deployment, by deployment name. `add`, `change`, `replace`, `destroy` and
+`forget` count the
 resources by what would happen to them. A forgotten resource is one Anvil
 stops managing and leaves as it is, with any data in it.
 
@@ -428,7 +450,9 @@ conditions or `status.last_operation`.
 
 ## Cloud bindings
 
-A **cloud binding** says where one provider's deployments land.
+A **cloud binding** says where one deployment lands for every service.
+Its `provider` field holds the deployment's name. The field keeps its
+older name so that stored bindings didn't have to change.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
@@ -455,7 +479,7 @@ it; without one, its only valid binding is used, and none or several is a
 `400` on `deployment`. The service's `spec.bindings` shows it as
 `{"name", "revision"}`.
 
-Applies, archives and force deletes render the deployment with that revision,
+Applies, archives and service deletes render the deployment with that revision,
 so updating a binding never re-applies existing deployments; deployments
 created afterwards get the new revision. An existing deployment keeps its
 binding: naming another one is a `409`.
@@ -476,19 +500,45 @@ the same conditions as `catalog_update`.
 A service body lists the deployments that record an earlier revision than
 their binding's latest under `binding_updates`, each as
 `{"deployment", "binding", "revision", "latest"}`.
-`POST /v1/services/{name}/migrate?confirm={name}` records the latest revision
-for each and applies the service, which also brings it to the current catalog
-and settings. With nothing to migrate it changes nothing, unless the last apply
-failed, which it retries. A latest revision the catalog
-doesn't accept is a `409`.
+
+### Migrating
+
+A migrate moves each of a service's deployments to its binding's latest
+revision and applies the service, which also brings it to the current catalog
+and settings. It is two requests:
+
+1. `POST /v1/services/{name}/plan?binding=latest` plans the migration
+   ([Plans](#plans)). Wait for the operation to succeed and read its plan.
+2. `POST /v1/services/{name}/migrate?confirm={name}&plan={operation ID}`
+   applies it. Add `allow_replace=true` if the plan replaces or destroys a
+   stateful resource and you accept losing the data in it.
+
+The server applies the migrate only if the plan still says what it will do.
+It compares what the plan recorded with the service and the server now: the
+service's record and generation, the catalog revision, the settings digest,
+and the binding revision of each deployment. If any of them changed, or the
+plan isn't a finished, successful `?binding=latest` plan of this service, the
+migrate is a `409` and nothing changes. Plan again and migrate with the new
+plan. The check runs on the record the migrate is stored against, so a change
+that lands between the two requests is caught too.
+
+A plan whose `stateful_affected` isn't empty is also a `409`, naming those
+resources, unless the migrate says `allow_replace=true`. The migrate
+operation's `request` records `plan` and `allow_replace`.
+
+A migrate without `plan` is a `400`. That is what a CLI from before this check
+sends, so update the CLI. A latest binding revision the catalog doesn't accept
+is a `409`. With nothing to migrate, a migrate changes nothing, unless the
+service's last apply failed, which it retries.
 
 ## Catalog
 
 `GET /v1/catalog` lists each definition's components, a deployment's `type`
 (`platform-managed` or `self-managed`), the options of the service and of
 each deployment (`options`: each one's `name`, `type`, `default` and, when the catalog
-limits it, `choices`, the values it accepts, and `immutable: true` for
-one fixed once set) and, for a deployment that
+limits it, `choices`, the values it accepts, `immutable: true` for
+one fixed once set, and `description`, one line about it, when the catalog
+gives one) and, for a deployment that
 declares a `binding { }` block, its binding schema (`binding`: each
 attribute's `name`, `type` and `default`). `can_stop` is `true` for a
 deployment that can be stopped and started.
@@ -497,7 +547,7 @@ Values are checked against that schema: an undeclared attribute, a missing
 required one or a value of the wrong type is a `400` naming the attribute, and
 values are stored in the declared types. Such a deployment is `enabled` (can
 be requested) only while its settings satisfy `enabled_when` and a valid
-binding exists for its provider; its `reason` says which is missing. A
+binding exists for it; its `reason` says which is missing. A
 deployment without a binding block takes no binding.
 
 ## Sign-in
@@ -537,11 +587,13 @@ In routes: every `GET`, and withdrawing your own approval request, takes a
 viewer. `POST /v1/services`,
 `POST /v1/import-plans`, `POST /v1/services/{name}/deployment`, `POST /v1/services/{name}/plan`,
 `POST /v1/services/{name}/stop`, `POST /v1/services/{name}/start`, the
-add-on and kept data routes and `DELETE /v1/services/{name}` take a developer. `DELETE /v1/services/{name}`
-with `force=true`, `POST /v1/services/{name}/migrate`,
+add-on and kept data routes, `POST /v1/services/{name}/archive` and `POST /v1/services/{name}/restore` take a developer. `DELETE /v1/services/{name}`,
+`POST /v1/services/{name}/migrate`,
 `POST /v1/operations/{id}/cancel`, approving and denying an approval request, both `/v1/cluster/snapshot` routes (the `GET` too: it returns secrets) and the binding writes take an admin. The role is checked before the request is looked at, so a
 caller without it gets `403` whatever they sent. The group names are the
-server's `auth.developer_group` and `auth.admin_group`.
+server's `auth.developer_group` and `auth.admin_group`. The exception is
+`DELETE /v1/services/{name}`, which checks `confirm` and `permanent` before
+the admin role, so that a developer with an old CLI learns to update it.
 
 ## Cluster snapshots
 

@@ -111,7 +111,7 @@ of them rather than a wrapper around them.
     tenant and deletes it with the last tenant or kept data, counting them from
     service records rather than storing a count.
   - Archiving a service with an add-on is refused, since a restore couldn't
-    bring the data back. A force delete deletes the tenant and says so.
+    bring the data back. Deleting the service deletes the tenant and says so.
   - Removing an add-on, or undeploying, [keeps its
     data](how-it-works.md#kept-data) for 30 days. Services have no owner, so any
     developer can remove any service's add-on. That is safe because any
@@ -133,9 +133,9 @@ of them rather than a wrapper around them.
   and a cloud of its own.
 - **A service with its own cloud can't be archived.** An archive tears a
   deployment down, and restoring couldn't bring back what the team built in a
-  project of its own, so `anvil service delete` refuses it. Only `-force`
-  deletes the project, with everything in it, after a warning that says so. An
-  AWS account is never deleted by Anvil.
+  project of its own, so `anvil service archive` refuses it. Only
+  `anvil service delete` deletes the project, with everything in it, after a
+  warning that says so. An AWS account is never deleted by Anvil.
 - **Cloud Run.** Services are public (anyone with the URL can call them) unless
   they choose `-option public=false` or the operator sets `cloud_gcp.public` to
   `false`. Their runtime account reads only secrets named `<service>-*`,
@@ -176,7 +176,7 @@ of them rather than a wrapper around them.
   cancel`. The list of transient errors is matched against Terraform's
   message, so an error it doesn't know is not retried. Add-on instances
   aren't retried: they wait for a request as before.
-- **ghcr.io images outlive force-deleted services.** The templates no longer
+- **ghcr.io images outlive deleted services.** The templates no longer
   publish to ghcr.io, but a service created before that change (its CI is
   its team's) or a catalog whose template still does leaves a package
   behind. The GitHub App can't delete it, and Anvil deliberately holds no
@@ -194,8 +194,8 @@ of them rather than a wrapper around them.
   add-ons is kept, so undeploying a deployment that holds data takes an admin.
 - **Approval requests notify nobody.** Admins find them with `anvil approval
   list`, so a developer in a hurry has to tell one.
-- **Force delete has no approval request.** A developer who asks for one is
-  refused and has to ask an admin to run it.
+- **Deleting a service has no approval request.** A developer who asks for
+  one is refused and has to ask an admin to run it.
 - **AWS is off.** The catalog keeps its AWS account definition, but Anvil
   offers it only while an aws binding exists, and none should be created until
   AWS is taken up again.

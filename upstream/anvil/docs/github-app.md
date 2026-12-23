@@ -22,7 +22,7 @@ from it and hands that token to everything that talks to GitHub as Anvil:
 
 | Who | Calls |
 | --- | --- |
-| **Anvil itself** (`internal/github`) | Checks whether a repository name is taken; tries to delete a service's ghcr.io image on `-force` (the App can't; see **Packages** below) |
+| **Anvil itself** (`internal/github`) | Checks whether a repository name is taken; tries to delete a service's ghcr.io image when the service is deleted (the App can't; see **Packages** below) |
 | **git** | Fetches a `git::` catalog and `git::` module sources |
 | **Terraform** (GitHub provider) | Creates, updates, archives and deletes repositories, writes `.github/anvil-ci.env` and Actions variables, adds missing template files to an imported repository |
 | **Anvil, as the requester** (`internal/github`) | On an import and its plan only. Uses the requester's own App user token, not an installation token, to read their GitHub login (`/user`) and their role on the repository ([Proof from GitHub](api.md#proof-from-github)) |
@@ -61,7 +61,7 @@ Grant exactly these and leave everything else at **No access**:
 
 | Permission | Access | Why |
 | --- | --- | --- |
-| Repository → **Administration** | Read and write | Create repositories from the template, set their settings, archive and unarchive them, and delete them on `-force` |
+| Repository → **Administration** | Read and write | Create repositories from the template, set their settings, archive and unarchive them, and delete them |
 | Repository → **Contents** | Read and write | Write the CI settings file (`.github/anvil-ci.env`) and seed the app code; copy the files an imported repository lacks from the template repository; fetch a `git::` catalog and modules |
 | Repository → **Workflows** | Read and write | Commit `.github/workflows/ci.yml`. Without it GitHub rejects that commit with a `404`. |
 | Repository → **Variables** | Read and write | Set Actions variables such as `ANVIL_IMAGE` and cloud exports |
@@ -78,7 +78,7 @@ The App can't delete it: GitHub has no App permission for packages, and
 answers an installation token with `404`. Anvil doesn't hold another
 token for this, because a long-lived classic token with `delete:packages`
 isn't worth the attack surface for a cleanup step. So with the App, every
-`-force` delete ends with a `!` warning and the command to finish by hand,
+service delete ends with a `!` warning and the command to finish by hand,
 with a token that has the `read:packages` and `delete:packages` scopes (an
 organization owner's, for a package whose repository is gone):
 
@@ -206,7 +206,7 @@ it:
 ```
 anvil service create anvil-app-check
 anvil service get anvil-app-check
-anvil service delete -force anvil-app-check
+anvil service delete anvil-app-check
 gh api -X DELETE orgs/<org>/packages/container/anvil-app-check   # the command the warning prints
 ```
 
@@ -215,7 +215,7 @@ Check that:
 - The repository's commits are authored by `<app-name>[bot]`, not by a person.
 - The repository has `.github/workflows/ci.yml` (Workflows permission) and the
   `ANVIL_IMAGE` Actions variable (Variables permission).
-- The force delete removed the repository and ended with the `!` warning
+- The delete removed the repository and ended with the `!` warning
   about the image (see **Packages** in step 2).
 
 If an apply fails, the operation and the service's `Ready` condition carry

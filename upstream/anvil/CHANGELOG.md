@@ -13,6 +13,15 @@ listed under **Breaking changes**.
 
 ### Breaking changes
 
+- **A migrate names the plan it is based on.** `POST
+  /v1/services/{name}/migrate` needs `plan={operation ID}`, a finished
+  `?binding=latest` plan of the service. The server refuses it if the
+  service, the catalog, the settings or a binding revision changed since. It
+  also refuses a plan that replaces or destroys a stateful resource unless the
+  request says `allow_replace=true`, as `anvil service migrate -allow-replace`
+  now sends.
+  An older CLI's migrate is refused with a `400`: update the CLI
+  ([Migrating](docs/api.md#migrating)).
 - **Deleting data for good takes the admin role.** This covers archiving or
   undeploying a service whose deployment declares `stateful` resources, which
   used to take the developer role. A developer who asks now gets a `403` and an
@@ -23,9 +32,75 @@ listed under **Breaking changes**.
   release only `gcpvm` and `gcpproject` deployments hold data. Earlier releases
   also declare the Cloud Run image repository `stateful`, so every Cloud Run
   service would need approval.
+- **`anvil service plan -migrate`** replaces `-binding=latest`, so `-binding`
+  names a binding on every command that takes it. The API is unchanged:
+  the CLI still sends `?binding=latest`.
+- **`anvil binding create -deployment=NAME`** replaces `-provider`. In the API
+  and in stored records, a binding keeps its `provider` field, which holds
+  the deployment's name. `anvil binding list` heads that column DEPLOYMENT,
+  and `anvil binding get` shows it on a `Deployment:` line.
+- **`anvil catalog show` lists what a developer can choose.** It shows the
+  service, each deployment the server offers with its type and whether it can
+  stop, and each add-on, with their options. An option without a default says
+  `default set by the platform team`. Binding attributes, components and the
+  deployments that aren't offered moved to `anvil catalog show -details`.
+  Deployments are headed `deployment NAME` and add-ons `add-on NAME`, not
+  `cloud` and `addon`. `-json` is unchanged.
+- Messages say "deployment" where they said "provider" or "cloud" for one,
+  such as `binding "gcp-shared" is for the gcp deployment, not aws`.
+- **Archive, restore and delete are three commands.** `anvil service archive`
+  archives (what `service delete` did), `anvil service restore` restores an
+  archived service (what `service create` did to one), and
+  `anvil service delete` always deletes for good (what `service delete -force`
+  did). `-force` is gone from `service delete`. `service create` and
+  `service import` refuse an archived service and point to `service restore`.
+- **The API has the same three routes.** `POST /v1/services/{name}/archive`
+  and `POST /v1/services/{name}/restore` are new. `DELETE /v1/services/{name}`
+  only deletes, and needs `confirm={name}&permanent=true`. `force` is gone.
+  `POST /v1/services` refuses an archived service with a `409`. A CLI up to
+  v0.4.1 archives with `DELETE` and `confirm` alone, and deletes with
+  `force=true`. The new server refuses both with a `400` that says to update
+  the CLI, so an old CLI can't delete a repository it meant to archive.
+  Update the CLI with the server.
+- **A request names a deployment, not a type.** The `-type` flag is gone from
+  `anvil service create` and `anvil service deploy`. Name the deployment with
+  `-deployment=NAME` instead. In the API, `type` is gone from the bodies of
+  `POST /v1/services` and `POST /v1/services/{name}/deployment`. Use
+  `deployment`, or `"deploy": true` on `POST /v1/services` to ask for a
+  deployment without naming one. Responses still report each deployment's
+  type.
+- **A request that names no deployment no longer gets the platform-managed
+  one.** It gets the deployment the service's options imply, or else the
+  catalog's default, or else the only one the server offers. If none of these
+  applies, it is refused with a list of the deployments to choose from
+  ([Requesting a deployment](docs/catalog-contract.md#requesting-a-deployment)).
+  So on a server with several deployments and a catalog without
+  `default_deployment`, `-deploy` alone is refused.
+
+### Catalog changes
+
+- **Catalog contract 5.** A catalog can now say three more things:
+  - `default_deployment` in `catalog.hcl`: the deployment a request gets when
+    it names none.
+  - `implies` on the service: for one option with `choices`, the deployment
+    and deployment options each value implies, such as the VM and ports a
+    game template needs.
+  - `descriptions`: one line about each option, which `GET /v1/catalog`
+    returns.
+
+  Anvil checks the names and values when it loads the catalog. Catalogs on
+  contracts 2 to 4 load unchanged
+  ([Moving to contract 5](docs/catalog-contract.md#moving-to-contract-5)).
 
 ### Added
 
+- **Flags go anywhere.** `anvil service create orders -deploy` works, and so
+  does `-help` after the name. `--` ends the flags.
+- **Suggestions for typos.** A mistyped command or flag prints the error,
+  the closest match (`services` gives `anvil service`, `ls` gives `list`)
+  and the command that lists the rest, instead of the whole help.
+- **`anvil help` takes a path.** `anvil help service create` prints the
+  same as `anvil service create -help`.
 - **Approval requests.** `anvil approval list`, `get`, `approve`, `deny` and
   `withdraw`, and the routes under `/v1/approvals`. The operation records who
   asked and who approved it. Restoring a snapshot closes the pending requests
@@ -36,6 +111,16 @@ listed under **Breaking changes**.
 
 ### Changed
 
+- **Shorter connection flags in help.** `-server` and `-tls-skip-verify`
+  take one line each in every command's help. The full warning about
+  `-tls-skip-verify` is in `anvil login -help` and
+  [Using the CLI](docs/cli.md#servers-with-a-self-signed-certificate).
+- **Help you can use at a glance.** Every command's help puts up to three
+  examples right after what it does, and the `service` commands' help is
+  about half as long, with the rest in [Using the CLI](docs/cli.md). Signing
+  in is explained once, in `anvil -help`. `anvil catalog show` prints what
+  each option is for when the catalog says, with one option per entry so it
+  fits 80 columns.
 - **Importing a repository asks GitHub for less.** `POST /v1/import-plans` and
   an import on `POST /v1/services` make their calls to GitHub together instead
   of one after another. Most of a preview's time is the catalog's own calls,
@@ -44,6 +129,9 @@ listed under **Breaking changes**.
   `GET /v1/operations/{id} (long poll)`, so the time it waits no longer counts
   as the route's latency. Update dashboards that select the old name.
   Waiting for another `terraform init` is now a span too.
+- **An unsupported catalog contract reads plainly.** The server's refusal
+  shows the contract as the catalog writes it, such as `6`, not a Go value.
+  When the contract is newer than this Anvil reads, it says to upgrade Anvil.
 
 ## v0.4.1 (2026-12-22)
 

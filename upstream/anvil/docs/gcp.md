@@ -47,9 +47,9 @@ Open:  https://orders-....a.run.app
 `-wait-deploy=false` returns once Anvil is done, leaving CI to deploy on
 its own.
 
-`anvil service delete -force` destroys all of this, images included.
-`anvil service delete` (archive) destroys it too, to save cost, but keeps
-the service in Anvil; restoring it (`anvil service create`) recreates it.
+`anvil service delete` destroys all of this, images included.
+`anvil service archive` destroys it too, to save cost, but keeps
+the service in Anvil; `anvil service restore` recreates it.
 
 ## Public or private
 

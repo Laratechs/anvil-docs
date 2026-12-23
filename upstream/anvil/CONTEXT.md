@@ -10,7 +10,7 @@ _Avoid_: App, project, owned service
 
 **Deployment**:
 Where a service runs, if anywhere. It is either **platform-managed**, on the platform, or **self-managed**, in the service's own cloud. A service has at most one, and its type can't change while it is deployed. A service without one, including one that was undeployed, can get either.
-_Avoid_: Environment, cloud (for a platform-managed deployment)
+_Avoid_: Environment, provider, cloud (for a platform-managed deployment)
 
 **Stopped**:
 A deployment whose compute is off, as asked with `anvil service stop`. Stopping keeps everything except the compute: its disk, its static address and its identities, so starting it again brings back the same data at the same address. Only a deployment whose catalog definition supports it can stop. **Undeploying** is the destructive action: it deletes the deployment's resources, its own data included, whether it is stopped or running. The data in its add-ons becomes **kept data**.
@@ -33,12 +33,12 @@ The infrastructure every service that attaches an add-on on one cloud binding sh
 _Avoid_: Shared instance (in names), cluster, server
 
 **Tenant**:
-What one service gets on an add-on instance, such as a database and a user only its runtime identity can use. It lives in the service's own state. Removing the add-on deletes it, except for its **kept data**. Force deleting the service deletes all of it.
+What one service gets on an add-on instance, such as a database and a user only its runtime identity can use. It lives in the service's own state. Removing the add-on deletes it, except for its **kept data**. Deleting the service deletes all of it.
 _Avoid_: Database (for the tenant as a whole), slot
 
 **Kept data**:
 What Anvil keeps of a tenant after its add-on is removed or its deployment is undeployed: the resources that hold data and what they depend on, for 30 days by default. Attaching the add-on again on the same binding brings it back. Otherwise Anvil deletes it on its date, which is called a **purge**. An admin can purge it earlier, or approve a developer's request to.
-_Avoid_: Tombstone (the record of a force-deleted service), backup, orphan, soft delete
+_Avoid_: Tombstone (the record of a deleted service), backup, orphan, soft delete
 
 **Cloud binding**:
 Where a deployment lands: the platform's project, region and Workload Identity provider, or where new clouds are created. The platform team (the operator) manages bindings in Anvil; the catalog declares what each deployment's binding carries. Bindings are versioned: a change is a new revision, and each deployment keeps the revision it was created with, so changing a binding never moves existing deployments. The platform team moves a service to the latest revision by migrating it, one service at a time.

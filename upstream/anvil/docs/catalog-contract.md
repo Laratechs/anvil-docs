@@ -5,12 +5,16 @@ catalog contract is the only interface between the Anvil engine and a catalog:
 what a catalog may declare, and what it may rely on Anvil to do with it. This
 document is the reference for catalog authors.
 
-This document describes contract 4, which adds
+This document describes contract 5. It adds to contract 4 a
+[default deployment, the deployment an option's value implies](#requesting-a-deployment),
+and option descriptions. Contract 4 added
 [deployments that stop](#stopping-a-deployment-contract-4) and the
 `address` status key to contract 3, which added
-[add-ons](#add-ons-contract-3) to contract 2. Anvil reads all three: a
-contract 2 catalog is a contract 3 catalog without add-ons, and a contract 3
-catalog is a contract 4 catalog without `anvil.stopped` or `address`. The contract is provisional until Anvil 1.0: it may
+[add-ons](#add-ons-contract-3) to contract 2. Anvil reads all four: a
+contract 2 catalog is a contract 3 catalog without add-ons, a contract 3
+catalog is a contract 4 catalog without `anvil.stopped` or `address`, and a
+contract 4 catalog is a contract 5 catalog without `default_deployment`,
+`implies` or `descriptions`. The contract is provisional until Anvil 1.0: it may
 still break during v0.x, and every break is listed under **Breaking catalog
 changes** in the [changelog](../CHANGELOG.md).
 
@@ -75,7 +79,8 @@ deleted. To check a catalog as you write it, render it without a server with
 | Control what survives an archive or delete | [Exports, archive and delete](#exports-archive-and-delete) |
 | Offer a database or other shared infrastructure | [Add-ons](#add-ons-contract-3) |
 | Let a deployment stop and start, keeping its data | [Stopping a deployment](#stopping-a-deployment-contract-4) |
-| Move a catalog to a newer contract | [Moving to contract 4](#moving-to-contract-4), [Moving to contract 3](#moving-to-contract-3), [Moving from contract 1](#moving-from-contract-1) |
+| Choose which deployment a request gets | [Requesting a deployment](#requesting-a-deployment) |
+| Move a catalog to a newer contract | [Moving to contract 5](#moving-to-contract-5), [Moving to contract 4](#moving-to-contract-4), [Moving to contract 3](#moving-to-contract-3), [Moving from contract 1](#moving-from-contract-1) |
 | Decide what a template's CI publishes, and where | [Guidance for catalog and template authors](authoring.md) |
 
 **Deployments and clouds.** A catalog declares where a service runs with
@@ -112,15 +117,20 @@ naming the constraint and the actual version.
 ```hcl
 # catalog.hcl, at the catalog root
 catalog {
-  contract          = 4
-  requires_anvil    = ">= 0.1, < 0.2" # optional
-  terraform_version = ">= 1.9"        # optional
+  contract           = 5
+  requires_anvil     = ">= 0.1, < 0.2" # optional
+  terraform_version  = ">= 1.9"        # optional
+  default_deployment = "gcp"           # optional, contract 5
 }
 ```
 
 - **`contract`** (required): Anvil supports a range of versions, today
-  2 to 4. A version outside the range is a load error that names the
+  2 to 5. A version outside the range is a load error that names the
   supported range.
+- **`default_deployment`**: the deployment a request gets when it names
+  none and the service's options imply none (see
+  [Requesting a deployment](#requesting-a-deployment)). A name the catalog
+  doesn't define is a load error.
 - **`requires_anvil`**: a version constraint checked against Anvil's
   release version. Anvil tags releases `vMAJOR.MINOR.PATCH` from v0.1.0;
   until 1.0, minor versions may break, as semver allows for v0.x. A
@@ -213,6 +223,8 @@ deployment "gcp" {
 | `options { }` | both | no | Requester choices for one service, or for one service's deployment, same syntax as settings. The service and a deployment can't declare an option of the same name. |
 | `choices` | both | no | The values an option accepts: an object from option name to a list of literal values, such as `{ template = ["go", "python"] }` (see [Options](#options)). |
 | `immutable` | both | no | The options fixed once a service has them: a list of literal option names, such as `["template"]` (see [Options](#options)). |
+| `descriptions` | both | no | One line about each option, for requesters: an object from option name to a string, such as `{ template = "The app the repository starts from" }` (contract 5, see [Options](#options)). |
+| `implies` | service | no | What each value of one option with `choices` implies: a deployment, and options of it (contract 5, see [Requesting a deployment](#requesting-a-deployment)). |
 | `enabled_when` | deployment | no | A boolean expression over `settings` only; false hides the deployment. |
 | `provider "<name>" { source, version, config }` | both | at least `source` | A Terraform provider: `source` and `version` (a version constraint) are literal strings; `config` is an object of expressions. A definition declares a provider once. A deployment can't declare one the service declares; two deployments may declare the same one (see below). |
 | `component "<name>" { module, inputs }` | both | at least one | A Terraform module: `module` is a literal string, `inputs` an object of expressions. Names are identifiers, unique per definition. |
@@ -222,13 +234,13 @@ deployment "gcp" {
 | `import { to, id }` | service | no | A resource an existing repository is adopted into (see [Importing](#importing-an-existing-repository)). `to` is a literal definition-relative address, such as `"repository.github_repository.this"`; `id` is an expression, usually `anvil.name`. Repeat the block for more than one resource. |
 
 Any other attribute or block is a load error, including `type`,
-`binding`, `enabled_when` or `exports` on the service, `import` on a
-deployment, a deployment
+`binding`, `enabled_when` or `exports` on the service, `import` or
+`implies` on a deployment, a deployment
 without a `type`, a `cloud` block, `archive_targets` on a deployment, an
 unknown status key, and the old `keep_on_delete` (now
 `destroy_on_delete`). Literal-only fields (`type`, `title`, `source`,
-`version`, `module`, the lifecycle lists, `choices`, `immutable`) are
-evaluated without variables.
+`version`, `module`, the lifecycle lists, `choices`, `immutable`,
+`descriptions`, `implies`) are evaluated without variables.
 
 **Providers shared by deployments.** A managed deployment and a cloud on
 the same provider both need its Terraform provider, configured
@@ -311,7 +323,7 @@ block takes no binding.
 
 - Operators create, update, list, show and delete bindings through the
   API (`/v1/bindings`) and CLI, for example
-  `anvil binding create -provider=gcp -set project_id=... gcp-shared`.
+  `anvil binding create -deployment=gcp -set project_id=... gcp-shared`.
   Binding writes need no Terraform and answer at once. A write that
   repeats the latest revision's values changes nothing.
 - Anvil checks a binding against its provider's `binding { }` block on
@@ -334,7 +346,7 @@ block takes no binding.
   binding is used; none, or several, is a field error.
 - Bindings are versioned. Updating one stores a new, immutable revision,
   which clouds created afterwards use. Existing clouds keep the revision
-  they recorded, and applies, archives and force deletes render with it,
+  they recorded, and applies, archives and service deletes render with it,
   so a binding update never re-applies running services. An existing
   cloud keeps its binding: naming another is a `409`.
 - An operator moves a service to its binding's latest revision with
@@ -347,7 +359,7 @@ block takes no binding.
   catalog that changes a `binding { }` default changes existing clouds on
   their next apply, as for options.
 - Deleting a binding is refused (`409`) while any cloud records one of its
-  revisions. A force delete releases the service's clouds' bindings.
+  revisions. Deleting a service releases its clouds' bindings.
 - Binding values are configuration, not secrets: the API returns them, and
   credentials stay in the server environment (see
   [Known limitations](#known-limitations)).
@@ -421,6 +433,14 @@ block takes no binding.
   [Known limitations](#known-limitations)).
 - If the catalog later removes a name from `immutable`, the stored value
   stays and can be changed like any other option.
+- `descriptions` gives an option one line that says what it is for
+  (contract 5). `GET /v1/catalog` returns it. A name that isn't a
+  declared option, and text that is empty or spans lines, are load
+  errors.
+- `implies` on the service says what each value of one of its options
+  implies, such as the deployment a game template runs on and the ports
+  it opens (contract 5, see
+  [Requesting a deployment](#requesting-a-deployment)).
 - A stored option the catalog no longer declares, of the service or of
   its deployment, is dropped when
   rendering, with a warning in the apply log, on the operation, and in
@@ -434,7 +454,7 @@ block takes no binding.
 
 `GET /v1/catalog` (`anvil catalog show`) lists each definition's title,
 `type`, components, whether it can be requested and why not, each option's name,
-type, default and choices and whether it is immutable, and each binding
+type, default, choices and description and whether it is immutable, and each binding
 schema. It never shows settings
 values.
 
@@ -454,7 +474,7 @@ was after a failed one.
 | --- | --- | --- |
 | `repository_url` | string, `https://github.com/<org>/<repo>` | Shown by `service get` and `service list`. The CLI derives the GitHub repository from it to follow CI. |
 | `ci_commit` | string, a commit SHA | After an apply, the CLI waits for GitHub Actions runs on this commit before reporting the service deployed. Needs `repository_url` and a cloud with a `url`. |
-| `image` | string, an image reference without a tag | Shown by `service get`. On force delete, if it is `ghcr.io/<org>/<package>`, Anvil deletes that package first, or prints the command to when its GitHub identity can't. |
+| `image` | string, an image reference without a tag | Shown by `service get`. When the service is deleted, if it is `ghcr.io/<org>/<package>`, Anvil deletes that package first, or prints the command to when its GitHub identity can't. |
 
 **Deployment** (`status { }` in each deployment definition)
 
@@ -490,30 +510,30 @@ root-module addresses.
 | Attribute | Kinds | When Anvil uses it |
 | --- | --- | --- |
 | `archive_targets` | service | While the service is archived, applies run with `-target` for each address only. |
-| `destroy_on_delete` | both | On force delete, Anvil removes every other address from state (forgotten, not destroyed), then applies a configuration with the providers and no components, which destroys the listed addresses. |
-| `stateful` | both, and add-ons | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before an archive or force delete. For a service or deployment they never change what is applied. A developer needs [an admin's approval](how-it-works.md#deleting-data-takes-an-admin) to undeploy or archive a deployment that lists any. For an add-on they are also what Anvil [keeps](#kept-data) when it is removed. |
+| `destroy_on_delete` | both | When the service is deleted, Anvil removes every other address from state (forgotten, not destroyed), then applies a configuration with the providers and no components, which destroys the listed addresses. |
+| `stateful` | both, and add-ons | Addresses of resources that hold data, such as databases, buckets and image repositories. Anvil names them before it archives or deletes a service. For a service or deployment they never change what is applied. A developer needs [an admin's approval](how-it-works.md#deleting-data-takes-an-admin) to undeploy or archive a deployment that lists any. For an add-on they are also what Anvil [keeps](#kept-data) when it is removed. |
 
 - **Archive** tears down every cloud's resources to save cost, using the
-  same `destroy_on_delete` set as a force delete: Anvil forgets the rest
+  same `destroy_on_delete` set as deleting the service: Anvil forgets the rest
   of each cloud's state, applies a configuration that has the service but
   no cloud components, targeted at those addresses, and then applies the
   service's `archive_targets`. The service and its clouds stay on record.
   **Restore** runs a full apply, which recreates the clouds.
 - A `self-managed` deployment is never torn down by an archive: it is
   the service's own cloud, and restoring couldn't bring back what its
-  team built there. Archiving its service is refused (`409`), and a force
-  delete destroys its `destroy_on_delete` addresses after a warning that
+  team built there. Archiving its service is refused (`409`), and deleting
+  the service destroys its `destroy_on_delete` addresses after a warning that
   everything in the cloud goes with them. So `destroy_on_delete` on a
-  self-managed deployment means "a force delete may delete this cloud".
+  self-managed deployment means "deleting the service may delete this cloud".
 - A cloud with no `destroy_on_delete` makes its service impossible to
-  archive or force delete (`409`): Anvil refuses rather than forget the
+  archive or delete (`409`): Anvil refuses rather than forget the
   cloud's resources or leave them running. A service archived by a release
   from before archive tore clouds down keeps such a cloud running when it
   is next applied, with a warning.
 - **Data loss.** `anvil service delete` names the `stateful` resources
   whose data is lost before you confirm. An archive names only its
   clouds' stateful resources, as it keeps the service's own, and says
-  that restoring the service doesn't bring the data back; a force delete
+  that restoring the service doesn't bring the data back. A delete
   names all of them. A service body lists them under a top-level
   `stateful` array, each as `{ address, cloud? }`: the root-module
   `address`, and the `cloud` provider for a cloud's resource (absent for
@@ -600,7 +620,7 @@ that declares it, so such a catalog sets `requires_anvil` to that release.
   reads it, so such a catalog sets `requires_anvil` to that release.
 - **Import takes no deployment.** Give the service one afterwards, as for any
   service.
-- **Force delete destroys the imported repository,** as for any service:
+- **Deleting the service destroys the imported repository,** as for any service:
   `destroy_on_delete` doesn't know where a repository came from.
 
 ## Engine behaviours
@@ -685,7 +705,8 @@ addon "postgres" {
 - **`deployments`** (required) names platform-managed deployments. A
   self-managed service, or one without a deployment, is refused the
   add-on. The add-on's name may not be a deployment's.
-- **`settings`**, **`options`**, **`choices`** and **`immutable`** work as
+- **`settings`**, **`options`**, **`choices`**, **`immutable`** and
+  **`descriptions`** work as
   a deployment's; an immutable option is recorded when the add-on is
   attached. Settings are
   set in `settings "addon_<name>"` and reach both parts; options reach
@@ -735,7 +756,7 @@ addon "postgres" {
   the instance, as does a server restart.
 - A detach renders the tenant's providers without its components, so the
   apply destroys the tenant, except the data it [keeps](#kept-data). An
-  undeploy detaches every add-on the same way. A force delete destroys the
+  undeploy detaches every add-on the same way. Deleting the service destroys the
   tenant with the rest, and any kept data.
   Archiving a service with an add-on is refused: an archive would destroy
   the data, and a restore couldn't bring it back.
@@ -823,14 +844,74 @@ deployment "vm" {
 
 ## Requesting a deployment
 
-Requesters ask for a deployment by type, with `anvil service deploy`
-(`-type=platform-managed`, the default, or `-type=self-managed`) or
-`anvil service create -deploy`. Anvil picks the deployment of that type
-the catalog offers: one that is enabled and, if its definition takes a
-binding, has a valid one. A catalog that offers several of a type makes
-requesters name one (`-deployment=<name>`), so most catalogs offer one of
-each. A service has one deployment, and its type can't change while it
-has one.
+Requesters ask for a deployment with `anvil service deploy` or
+`anvil service create -deploy`, and may name one with
+`-deployment=<name>`. A deployment is offered when it is enabled and, if
+its definition takes a binding, has a valid one. The request gets the
+first of these that applies:
+
+1. The deployment the service already has. A service has one, and keeps
+   it until it is undeployed: a request for another is a `409`.
+2. The one the request names.
+3. The one the service's options imply.
+4. The catalog's `default_deployment`.
+5. The only one the server offers.
+
+If none applies, the request is refused and the error lists the
+deployments the requester can name. If the deployment chosen this way
+isn't offered, the request is refused with the deployment's name and the
+reason it was chosen. Anvil doesn't move on to the next rule.
+
+`implies` on the service says what each value of one of its options
+implies (contract 5). Only one option may have it. The option must have
+`choices`, and each key is one of them, written the way a requester types
+it:
+
+```hcl
+options {
+  template = optional(string, "go")
+}
+choices = {
+  template = ["go", "python", "vintagestory"]
+}
+implies = {
+  template = {
+    vintagestory = {
+      deployment = "gcpvm"
+      options    = { ports = "42420/tcp,42420/udp" }
+    }
+  }
+}
+```
+
+- **The deployment** is rule 3 above. It applies when the request names
+  no deployment and the service has none. The option's value counts
+  whether the requester sets it now, the service stored it earlier, or it
+  is the option's default. So `anvil service deploy NAME` picks the same
+  deployment later.
+- **The options** belong to that deployment, and apply only when the
+  service's deployment is the implied one. They are defaults: what the
+  requester sets wins, and `null` returns an option to the implied value.
+- **Implied options are stored when the request is made.** If the catalog
+  later changes an implied value, deployments that already exist keep the
+  value they stored, and only new deployments get the new one.
+- **Load errors.** `implies` on more than one option, an option that isn't
+  declared or has no `choices`, a key that isn't one of its choices, a
+  deployment the catalog doesn't define, and an option or value that
+  deployment doesn't accept.
+
+## Moving to contract 5
+
+Nothing changes for a contract 4 catalog that sets `contract = 5`. It can
+then declare `default_deployment` in `catalog.hcl`, and `descriptions` and
+the service's `implies` in its definitions. A contract 4 catalog that uses
+any of them is refused at load, naming the contract it needs. Anvil still
+reads contracts 2 to 4.
+
+Requests no longer ask for a type of deployment. They name a deployment or
+leave it to Anvil. If your catalog has several deployments, set
+`default_deployment` so that `anvil service create -deploy NAME` works
+without `-deployment`.
 
 ## Moving to contract 4
 
@@ -877,7 +958,7 @@ Contract 2 knowingly couples Anvil to GitHub and to its server environment:
 
 - **GitHub.** Anvil assumes the service is a GitHub repository in
   `anvil.org` and that CI is GitHub Actions: the CLI follows CI on GitHub,
-  and force delete removes the `ghcr.io` package named by `status.image`.
+  and deleting a service removes the `ghcr.io` package named by `status.image`.
   A catalog that builds services elsewhere loses those features but still
   works.
 - **Credentials.** Provider credentials come from the server's

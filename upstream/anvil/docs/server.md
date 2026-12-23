@@ -413,16 +413,17 @@ doesn't use doesn't mark it.
 A deployment lands where a **cloud binding** says, when its definition
 declares a `binding { }` block, as both of the Laratechs catalog's deployments
 do. A deployment is offered only when its definition's `enabled_when` (if any)
-holds and a valid binding for its provider exists:
+holds and a valid binding for it exists:
 
 ```
-anvil binding create -provider=gcp -set project_id=example-services \
+anvil binding create -deployment=gcp -set project_id=example-services \
   -set workload_identity_provider=projects/123456789012/locations/global/workloadIdentityPools/github/providers/laratechs gcp-shared
 ```
 
-`anvil catalog show` lists which deployments are offered and what each
-binding takes. [Setting up Cloud Run](gcp-setup.md) walks through the GCP
-values.
+`anvil catalog show` lists the deployments that are offered.
+`anvil catalog show -details` adds what each binding takes and why a
+deployment isn't offered. [Setting up Cloud Run](gcp-setup.md) walks
+through the GCP values.
 
 ### Options
 
@@ -430,7 +431,8 @@ Options are what one service's requester chooses for the service or for its
 deployment, such as whether its Cloud Run service is public. The definition's
 `options` block declares them. They are stored on the service and listed by
 `anvil catalog show`. An option not chosen takes its declared default, or
-`null`, which a definition can map to a setting.
+`null`, which a definition can map to a setting. `catalog show` says
+`default set by the platform team` for such an option.
 
 ## Configuration reference
 
@@ -487,8 +489,12 @@ and applies it. Terraform changes what it can in place and replaces the rest,
 and the data in a replaced stateful resource is lost, so try a change on one
 service before the others. Before you confirm, the command names the values
 that differ and shows Terraform's plan for the move, warning when it replaces
-or destroys a stateful resource. `anvil service plan -binding=latest NAME`
+or destroys a stateful resource. `anvil service plan -migrate NAME`
 shows the same plan without migrating.
+
+The server applies only the plan you saw, and refuses one that loses data
+unless you pass `-allow-replace`, also when a script calls the API
+([Migrating](api.md#migrating)).
 
 Known limitations:
 
@@ -564,7 +570,7 @@ fetch the catalog and `git::` modules, and in Terraform's GitHub provider
   [Setting up a GitHub App](github-app.md) walks through creating, installing
   and verifying it.
 - For development, a token with the `repo`, `read:org`, `workflow` and
-  `delete_repo` scopes (`delete_repo` only for `-force` deletes). A server with
+  `delete_repo` scopes (`delete_repo` only for deletes). A server with
   a state bucket warns that it is using one. Without `workflow` (or
   Workflows), GitHub rejects the commit of `.github/workflows/ci.yml` with a
   `404`.

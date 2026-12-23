@@ -88,7 +88,7 @@ only for Anvil. You don't sign in to Anvil with a GitHub token, and
 What you may do is your role, from your groups at the identity provider.
 Everyone signed in may look. Creating and changing services takes the
 developer role. Managing bindings, migrating services, cancelling a retrying
-operation, saving or restoring the cluster's records and `-force` deletes
+operation, saving or restoring the cluster's records and deleting services
 take the admin role. So does [deleting data for
 good](#deleting-data-takes-an-admin), where a developer can instead ask for an
 admin's approval. A command you may not run says which group's
@@ -127,20 +127,30 @@ anvil service create orders            # a repository and CI
 anvil service create -deploy orders    # also somewhere to run, on the platform
 ```
 
-`-deploy` waits for the service's CI to deploy it, then prints the URL. A
-deployment reached at an address instead of a URL, such as a game server's
-`34.1.2.3:25565`, doesn't wait for CI: the command prints the address. Repeat
-a command whenever you like: it changes only what differs from what you asked
-for, and retries from where it stopped if the last attempt failed.
+The repository starts with a Go app, a Dockerfile and CI that builds a
+versioned image on every merge to main. CI publishes the image only once the
+service has a deployment, to that deployment's own image repository; until
+then it skips delivery.
+
+With `-deploy`, Anvil pushes a commit that starts the service's CI, which
+builds the image and deploys it. The command waits for that run, then prints
+the URL. It follows CI on GitHub with your own GitHub token (`GH_TOKEN`, else
+`gh auth token`), which never goes to Anvil, and `-wait-deploy=false` skips
+it. A deployment reached at an address instead of a URL, such as a game
+server's `34.1.2.3:25565`, doesn't wait for CI: the command prints the
+address. Repeat a command whenever you like: it changes only what differs
+from what you asked for, and retries from where it stopped if the last
+attempt failed.
 
 Every change waits until it is done and shows its progress. When Anvil can
 tell a failure is temporary, such as a rate limit, it retries by itself, after
 1, 4 and 16 minutes at most, and keeps waiting: the progress line says
 `Retrying`, and `anvil service get` shows a `Retrying:` line with the attempt
 that failed, when the next one starts, and the command that stops it. Interrupting with
-Ctrl-C stops the waiting, not the change. Pick it back up with
-`anvil operation wait <id>`, or skip the wait with `-wait=false`, which prints
-the operation instead.
+Ctrl-C stops the waiting, not the change, and so does reaching `-timeout`
+(35 minutes by default). Pick it back up with `anvil operation wait <id>`, or
+skip the wait with `-wait=false`, which prints the operation once Anvil
+accepts the request.
 
 ## Bring an existing repository under Anvil
 
@@ -201,39 +211,64 @@ replace files that the repository already has. The preview lists those too.
 Choose the template the added files come from with
 `-option template=python` when it isn't the default. Afterwards it is an
 ordinary service: give it somewhere to run with `anvil service deploy`.
-Deleting it with `-force` deletes the repository, as for any service. A
+Deleting it deletes the repository, as for any service. A
 catalog must say how to import ([the contract](catalog-contract.md#importing-an-existing-repository));
 without it the command says so.
 
 ## Give a service somewhere to run
 
-A **deployment** is where a service runs. It is **platform-managed** (the
-default: on the platform, the shared infrastructure the platform team runs) or
+A **deployment** is where a service runs. The catalog names each one, and
+`anvil catalog show` lists them with their type: **platform-managed** (on the
+platform, the shared infrastructure the platform team runs) or
 **self-managed** (a cloud of the service's own, which you deploy into
-yourself). A service has at most one, and its type can't change while it has
-one, so choose before you deploy. `anvil service undeploy` removes it
-([below](#remove-a-deployment)).
+yourself). A service has at most one, and keeps it until
+`anvil service undeploy` removes it ([below](#remove-a-deployment)), so choose
+before you deploy.
 
 ```
-anvil service deploy orders                          # on the platform
-anvil service deploy -type=self-managed orders       # a cloud of its own instead
+anvil service deploy orders                          # the one Anvil picks
+anvil service deploy -deployment=gcpproject orders   # a cloud of its own instead
 anvil service deploy -binding=gcp-eu orders          # pick where it lands, when there are several
 anvil service deploy -option public=false orders     # require authentication on its Cloud Run service
 ```
 
-`-option` sets a choice the catalog offers for the deployment, and
-`anvil catalog show` lists them. Options not chosen take the catalog's
-default, and `name=null` returns one to it. An option may accept only
-some values, which `anvil catalog show` lists after `one of`; any other is
-refused with the list. An option shown as `fixed once set` keeps the
-value a service was created with, the default if it chose none, and
-asking for another is refused. When the catalog stops
-offering an option a service has set, the service's warnings say so until
-`-option name=null` clears it. A catalog can also offer options for the
-service itself. Those are set with the same flag on `anvil service create`,
-with or without a deployment
-(`anvil service create -option template=python orders`), and Anvil gives
-each option to whichever declares it. For Cloud Run, see
+Without `-deployment`, a service that has no deployment gets the one its
+options imply, such as a game template that runs only on a VM. If they imply
+none, it gets the catalog's default, or else the only deployment the server
+offers. If none of these applies, the command is refused and lists the
+deployments to choose from
+([Requesting a deployment](catalog-contract.md#requesting-a-deployment)).
+`anvil service create -deploy` picks the same way.
+
+A deployment can be public by default, as a Cloud Run service is in the
+Laratechs catalog. Check its options in `anvil catalog show` before you deploy
+anything that must stay private.
+
+A new deployment takes its only valid binding, and `-binding`
+chooses when there are several. It keeps the revision of the binding it was
+created with, and an existing deployment keeps its binding.
+
+`-option` sets a choice the catalog offers for the deployment.
+`anvil catalog show` lists each option with its type, its default, the values
+it accepts, and what it is for when the catalog says.
+
+- **Defaults.** An option you don't set takes the catalog's default, and
+  `name=null` returns one to it. When the service's options imply options of
+  its deployment, such as the ports a game template opens, those are the
+  defaults instead. `default set by the platform team` means the default
+  comes from the server's settings.
+- **Allowed values.** An option may accept only the values listed after
+  `one of`. Any other is refused, with the list.
+- **Fixed options.** An option shown as `fixed once set` keeps the value the
+  service was created with, or the default if it chose none. Asking for
+  another is refused.
+- **Retired options.** When the catalog stops offering an option a service
+  has set, the service's warnings say so until `-option name=null` clears it.
+
+A catalog can also offer options for the service itself. You set those with
+the same flag on `anvil service create`, with or without a deployment
+(`anvil service create -option template=python orders`), and Anvil gives each
+option to whichever declares it. For Cloud Run, see
 [Running services on Cloud Run](gcp.md).
 
 ## Remove a deployment
@@ -242,7 +277,7 @@ each option to whichever declares it. For Cloud Run, see
 anvil service undeploy orders    # keeps the service and its repository
 ```
 
-This deletes the deployment's resources as `anvil service delete -force`
+This deletes the deployment's resources as `anvil service delete`
 does: a Cloud Run service with its images, and for a self-managed deployment
 the whole cloud, such as a project, with everything your team built in it.
 Anvil lists what will be deleted, naming the resources that hold data, and asks
@@ -297,7 +332,7 @@ anvil service addon remove postgres orders # keeps its data for 30 days
 
 The first service to attach an add-on waits for the instance, which can take
 several minutes. A service with an add-on can't be archived. Remove the add-on
-first, or delete the service with `-force`, which names the data that is lost.
+first, or delete the service, which names the data that is lost.
 
 ### Remove an add-on
 
@@ -341,7 +376,7 @@ anvil service list
 anvil service get orders       # the service, its deployment, its URL or address, options and binding
 anvil operation get <id>       # one change: who asked, its state, and its error
 anvil version                  # client and server versions
-anvil catalog show             # what the server's catalog offers
+anvil catalog show             # the deployments and add-ons you can choose, and their options
 ```
 
 The ADDRESS column of `anvil service list` shows where each service is
@@ -368,6 +403,10 @@ applies them as workers are free, and the command reports each one and exits
 non-zero if any failed. `anvil service migrate NAME` does the same for one.
 It is for the platform team.
 
+The server applies only the plan you confirmed. If something it was planned
+with changed first, it refuses and you run the command again
+([Migrating](api.md#migrating)).
+
 `service get` also shows the service's latest failed operation, if it has
 one.
 
@@ -375,7 +414,7 @@ one.
 
 ```
 anvil service plan orders                  # what the next apply would change
-anvil service plan -binding=latest orders  # what migrating to the binding's latest revision would change
+anvil service plan -migrate orders         # what migrating to the binding's latest revision would change
 anvil service plan -json orders            # every resource change, for scripts
 ```
 
@@ -452,17 +491,20 @@ full.
 ## Archive, restore and delete
 
 ```
-anvil service delete orders          # archive: keeps the repository and the record
-anvil service create orders          # restore it
-anvil service delete -force orders   # delete the repository and everything Anvil made
+anvil service archive orders    # keeps the repository and the record
+anvil service restore orders    # brings it back
+anvil service delete orders     # deletes the repository and what Anvil made
 ```
 
-Both ask you to type the service name first, after listing what will happen
-and which resources hold data that is lost. `-force` takes the admin role. So
-does archiving a service whose deployment holds data, though a developer can
-[ask for approval](#deleting-data-takes-an-admin). An archive doesn't change
-when [kept data](#remove-an-add-on) is deleted, and `-force` deletes it at
-once. What each one removes is in
+Archive and delete ask you to type the service name first, after listing what
+will happen and which resources hold data that is lost. Deleting takes the
+admin role. So does archiving a service whose deployment holds data, though a
+developer can [ask for approval](#deleting-data-takes-an-admin). An archive
+doesn't change when [kept data](#remove-an-add-on) is deleted, and a delete
+deletes it at once. Restoring takes no options and recreates the deployment
+the service had. `anvil service create` refuses an archived service and points
+to `anvil service restore`. Archiving an archived service, or restoring one
+that isn't archived, changes nothing. What each one removes is in
 [Archiving and deleting](how-it-works.md#archiving-and-deleting).
 
 ## Deleting data takes an admin
@@ -471,7 +513,7 @@ Some commands delete data for good but keep the service. They take the admin
 role:
 
 - `anvil service undeploy`, when the deployment holds data
-- `anvil service delete` (an archive), when the deployment holds data
+- `anvil service archive`, when the deployment holds data
 - `anvil service addon purge`, which deletes an add-on's kept data before its
   date
 
@@ -520,18 +562,21 @@ The full rules are in
 
 ## For platform engineers
 
-Operators manage **cloud bindings**, which say where a provider's
-deployments land, such as the shared GCP project. Changing them, and
-migrating services, takes the admin role:
+Operators manage **cloud bindings**, which say where a deployment lands
+for every service, such as the shared GCP project. `anvil catalog show
+-details` lists the attributes each deployment's binding carries, the
+components each definition is built from, and the deployments the server
+doesn't offer, with the reason. Changing bindings, and migrating
+services, takes the admin role:
 
 ```
-anvil binding create -provider=gcp -set project_id=example-services -set workload_identity_provider=projects/.../providers/laratechs gcp-shared
+anvil binding create -deployment=gcp -set project_id=example-services -set workload_identity_provider=projects/.../providers/laratechs gcp-shared
 anvil binding update -set region=europe-west1 gcp-shared   # a new revision; existing deployments keep theirs
 anvil binding list
 anvil binding get -revision=1 gcp-shared
 anvil binding delete gcp-shared                            # refused while a deployment or kept data uses any revision
 anvil service list                                         # the BINDING column marks services behind their binding
-anvil service plan -binding=latest orders                  # preview that move first
+anvil service plan -migrate orders                         # preview that move first
 anvil service migrate orders                               # move one service to the binding's latest revision
 anvil service migrate -all                                 # every outdated service: plans first, then asks
 ```
@@ -575,8 +620,21 @@ Setting these up is covered in [Running the server](server.md).
 
 ## Conventions
 
-- Flags take one dash or two (`-deploy` or `--deploy`) and go before
-  positional arguments.
+- Flags take one dash or two (`-deploy` or `--deploy`) and go before or after
+  the arguments, in any order. `--` ends the flags, so whatever follows it
+  is an argument.
+- `-help` works anywhere in a command, and `anvil help service create`
+  prints the same as `anvil service create -help`.
+- A mistyped command or flag gets the closest match, if one is close, and
+  the command that lists the rest. The suggestion is never run for you.
+- A command's help starts with what it does and up to three examples, then
+  what you can choose and what to watch out for. This page and
+  [How Anvil works](how-it-works.md) explain the rest.
+- Commands that talk to the server need you signed in (`anvil login`), so
+  their help doesn't repeat it. If you aren't, the command says so.
+- The options many commands share, such as `-server`, `-json`, `-wait` and
+  `-timeout`, take one line in each command's help. `anvil login -help`
+  explains `-server` and `-tls-skip-verify` in full.
 - `-json` prints the response as JSON for scripts. It also silences the
   progress output.
 - Following HashiCorp CLI conventions, help you ask for exits `0`, help
