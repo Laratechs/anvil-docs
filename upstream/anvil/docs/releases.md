@@ -158,7 +158,7 @@ The [changelog](../CHANGELOG.md) has the rest.
 
 Anvil no longer builds a catalog in. `source = "builtin"` is refused, and the
 error names the catalog to use instead,
-`git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.7.0`. A service
+`git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.8.0`. A service
 last applied by a release that still built one in keeps a `builtin-<hash>`
 catalog revision until its next apply.
 

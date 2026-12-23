@@ -89,14 +89,17 @@ binding exists:
 
 ```
 $ anvil catalog show
-Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.7.0
-Revision:  3473de872cb14581495d5a5c2c3625eaeca576bf
+Catalog:   git::https://github.com/Laratechs/anvil-catalog.git?ref=v0.8.0
+Revision:  63b99436ca366093d6585b196e1ffb262f312321
 ...
 
 deployment gcp  Cloud Run service
   type      platform-managed
   can stop  no
-  option    public  bool  default set by the platform team
+  options:
+    public  bool, default set by the platform team
+            Anyone can open your URL without signing in, unless you set this to
+            false.
 ```
 
 `anvil catalog show -details` adds the binding's attributes and the
@@ -362,10 +365,11 @@ pushed. Nothing deploys to a running VM.
    }
    ```
 
-Check it with a Minecraft server from the `minecraft` template:
+Check it with a Minecraft server. The game templates run on `gcpvm`, so you
+don't name it:
 
 ```
-anvil service create -option template=minecraft -deployment=gcpvm survival
+anvil service create -option template=minecraft -deploy survival
 ```
 
 The service is ready in about three minutes and `anvil service get
@@ -379,11 +383,11 @@ the repository reaches the server at its next start: `anvil service stop
 survival`, then `anvil service start survival`. Each takes about 30
 seconds.
 
-For a Vintage Story server, use the `vintagestory` template. The game uses port
-42420 over both TCP and UDP, so set the `ports` option too:
+For a Vintage Story server, use the `vintagestory` template. It also opens the
+game's port, 42420 over both TCP and UDP:
 
 ```
-anvil service create -option template=vintagestory -deployment=gcpvm -option ports=42420/tcp,42420/udp homestead
+anvil service create -option template=vintagestory -deploy homestead
 ```
 
 This template has no EULA setting, so the first CI run publishes an image and

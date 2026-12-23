@@ -102,8 +102,7 @@ failure lists the calls.
   ```
 
   Anvil's CI runs it against the same catalog versions as the catalog's own
-  tests. It skips `v0.7.0`, which is over the budget. Set
-  `TF_PLUGIN_CACHE_DIR` to keep the provider between runs.
+  tests. Set `TF_PLUGIN_CACHE_DIR` to keep the provider between runs.
 
 When a budget fails, make the calls together, or drop one whose answer another
 call already gives. Raise it only when the request can't do without the wait.
