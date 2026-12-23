@@ -9,7 +9,12 @@ must adapt to, or that change what an existing service's Terraform plans.
 Other breaking changes, to the CLI, API or server configuration, are
 listed under **Breaking changes**.
 
-## Unreleased
+## v0.5.0 (2026-12-23)
+
+Update the CLI together with the server. The new server refuses an older CLI
+when it archives, deletes or migrates a service, or creates one with `-deploy`.
+Then move the server to catalog `v0.8.0`, which needs this release and sets a
+default deployment. Earlier catalogs still load.
 
 ### Breaking changes
 
@@ -19,8 +24,7 @@ listed under **Breaking changes**.
   service, the catalog, the settings or a binding revision changed since. It
   also refuses a plan that replaces or destroys a stateful resource unless the
   request says `allow_replace=true`, as `anvil service migrate -allow-replace`
-  now sends.
-  An older CLI's migrate is refused with a `400`: update the CLI
+  now sends. An older CLI's migrate is refused with a `400`: update the CLI
   ([Migrating](docs/api.md#migrating)).
 - **Deleting data for good takes the admin role.** This covers archiving or
   undeploying a service whose deployment declares `stateful` resources, which
@@ -28,10 +32,9 @@ listed under **Breaking changes**.
   approval request, and nothing changes until an admin approves it. Scripts
   that run these commands as a developer have to handle that
   ([Deleting data takes an admin](docs/cli.md#deleting-data-takes-an-admin)).
-  Upgrade the catalog too, to the first release after `v0.7.0`. In that
-  release only `gcpvm` and `gcpproject` deployments hold data. Earlier releases
-  also declare the Cloud Run image repository `stateful`, so every Cloud Run
-  service would need approval.
+  Upgrade the catalog too, to `v0.8.0`, where only `gcpvm` and `gcpproject`
+  deployments hold data. Earlier releases also declare the Cloud Run image
+  repository `stateful`, so every Cloud Run service would need approval.
 - **`anvil service plan -migrate`** replaces `-binding=latest`, so `-binding`
   names a binding on every command that takes it. The API is unchanged:
   the CLI still sends `?binding=latest`.
@@ -124,7 +127,7 @@ listed under **Breaking changes**.
 - **Importing a repository asks GitHub for less.** `POST /v1/import-plans` and
   an import on `POST /v1/services` make their calls to GitHub together instead
   of one after another. Most of a preview's time is the catalog's own calls,
-  so upgrade the catalog too, to the first release after `v0.7.0`.
+  so upgrade the catalog too, to `v0.8.0`.
 - **Long polls have their own span name.** A request with `?wait` is traced as
   `GET /v1/operations/{id} (long poll)`, so the time it waits no longer counts
   as the route's latency. Update dashboards that select the old name.

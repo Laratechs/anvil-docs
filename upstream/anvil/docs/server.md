@@ -86,7 +86,7 @@ CLI as someone who can read Laratechs/anvil: on the host, or on your own
 machine, then copy the two files over.
 
 ```
-v=v0.4.1   # the release to install
+v=v0.5.0   # the release to install
 cd "$(mktemp -d)"
 gh release download "$v" -R Laratechs/anvil -p "anvil_${v}_linux_amd64.tar.gz" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS

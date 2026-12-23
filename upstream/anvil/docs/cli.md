@@ -31,7 +31,7 @@ your `PATH`. A file downloaded with a browser instead is quarantined by macOS;
 
 `anvil version` prints the release you installed and the one your server
 runs. To upgrade, repeat the download; to install a particular release, name
-its tag after `download` (`gh release download v0.4.1 ...`). Until 1.0 a minor
+its tag after `download` (`gh release download v0.5.0 ...`). Until 1.0 a minor
 release may change what the CLI and server say to each other, so keep yours
 at the server's release.
 
