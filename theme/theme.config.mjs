@@ -8,14 +8,12 @@
 /** @type {Partial<import('@astrojs/starlight/types').StarlightUserConfig>} */
 export const theme = {
   logo: {
-    // One file per theme, because an <img> can't read the colour tokens.
-    light: './theme/assets/logo-light.svg',
-    dark: './theme/assets/logo-dark.svg',
-    // Hide the text title beside the logo by setting this to true once the
-    // logo includes the wordmark.
+    // One full-colour file for both themes.
+    src: './theme/assets/logo.png',
+    // The logo has no wordmark, so the name stays beside it as text.
     replacesTitle: false,
   },
-  favicon: '/favicon.svg',
+  favicon: '/favicon.png',
   customCss: [
     // Order matters: tokens first, then anything that uses them.
     './theme/tokens.css',
