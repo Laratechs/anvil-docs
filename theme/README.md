@@ -10,7 +10,7 @@ site by changing files here only.
 | [`base.css`](base.css) | Global rules that tokens can't express (heading font, table corners). Keep it small. |
 | [`markdown.mjs`](markdown.mjs), [`status.css`](status.css) | Status tables: an upstream Markdown table with a `State` column gets badges, issue chips, a tally under its heading and a summary at the top of the page (the roadmap). `markdown.mjs` adds the markup when pages are generated, and holds which tone each state is shown in. |
 | [`components/`](components) | Markup and style for custom pieces: `PersonaCards.astro` (the home page's "where do you want to start" cards). Also where replacements for Starlight's own components go. |
-| [`assets/logo-light.svg`](assets/logo-light.svg), [`assets/logo-dark.svg`](assets/logo-dark.svg) | The header logo (placeholder), one per theme, inked in that theme's `--anvil-accent`. `public/favicon.svg` is the same mark, switching ink with the browser's colour scheme. Change all three together. |
+| [`assets/logo.png`](assets/logo.png) | The header logo: the design system's small mark (the forge-lit anvil without its hammer) at 128px, one full-colour file for both themes. `public/favicon.png` is the same mark at 64px. Change both together, and never recolour or crop them. |
 | [`theme.config.mjs`](theme.config.mjs) | Wires the above into Starlight: logo, favicon, stylesheets, component overrides. |
 
 The colours come from the **Anvil Design System**: slate blue monochrome
@@ -18,7 +18,7 @@ The colours come from the **Anvil Design System**: slate blue monochrome
 Each `--anvil-*` colour is the system's semantic token of the same name,
 with the primitive step it aliases in a comment, so a palette change there
 is copied here value for value. Type and shape are still the original
-neutral values, and the logo is still a placeholder.
+neutral values.
 
 ## Restyling (for example, with Claude Design)
 
